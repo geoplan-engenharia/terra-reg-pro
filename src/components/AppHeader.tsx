@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Bell, LogOut, HelpCircle, Menu, X } from "lucide-react";
+import { Search, Bell, LogOut, HelpCircle, Menu, X, Moon, Sun } from "lucide-react";
 import { useAuth, ROLE_LABEL } from "@/lib/auth";
-import { ThemeToggle } from "./ThemeToggle";
+import { useTheme } from "@/lib/theme";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 
@@ -83,6 +83,7 @@ export function AppHeader({
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [mobileSearch, setMobileSearch] = useState(false);
+  const { theme, toggle } = useTheme();
   const initials = (profile?.full_name ?? profile?.email ?? "?")
     .split(" ")
     .map((s) => s[0])
@@ -99,7 +100,7 @@ export function AppHeader({
         </button>
       )}
 
-      <div className="min-w-0 flex-1 md:flex-none md:w-[clamp(180px,22vw,320px)]">
+      <div className="min-w-0 flex-1 md:flex-none md:w-[clamp(200px,26vw,360px)]">
         <h1 className="font-display truncate text-[17px] font-semibold leading-tight">{title}</h1>
         {subtitle && <p className="hidden truncate text-[12.5px] text-muted-foreground sm:block">{subtitle}</p>}
       </div>
@@ -120,7 +121,15 @@ export function AppHeader({
             <HelpCircle className="h-[18px] w-[18px]" />
           </button>
         )}
-        <ThemeToggle />
+        <button
+          type="button"
+          onClick={toggle}
+          className={iconBtn}
+          aria-label={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"}
+          title={theme === "dark" ? "Tema claro" : "Tema escuro"}
+        >
+          {theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+        </button>
         <Link to="/alertas" className={cn(iconBtn, "hidden sm:grid")} aria-label="Central de alertas" title="Central de alertas">
           <Bell className="h-[18px] w-[18px]" />
         </Link>

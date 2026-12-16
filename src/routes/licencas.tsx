@@ -63,7 +63,7 @@ function Licencas() {
   const openEdit = (l: EnvironmentalLicense) => { setEditing(l); setModalOpen(true); setDetailId(null); };
 
   return (
-    <AppLayout title="Licenças" subtitle="Avisos automáticos a 180, 90 e 30 dias do vencimento">
+    <AppLayout title="Licenças" subtitle="Avisos a 180, 90 e 30 dias do vencimento">
       <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <p className="text-[13px] text-muted-foreground">

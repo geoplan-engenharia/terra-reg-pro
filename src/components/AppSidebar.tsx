@@ -309,7 +309,7 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
         type="button"
         aria-label="Fechar menu"
         onClick={onClose}
-        className="absolute inset-0 bg-black/50 animate-in fade-in-0"
+        className="absolute inset-0 h-full w-full cursor-default bg-black/50 animate-in fade-in-0"
       />
       <div className="absolute inset-y-0 left-0 flex w-[84%] max-w-[300px] flex-col bg-sidebar text-sidebar-foreground shadow-panel animate-in slide-in-from-left duration-200">
         <div className="flex h-16 items-center justify-between px-5 border-b border-sidebar-border">

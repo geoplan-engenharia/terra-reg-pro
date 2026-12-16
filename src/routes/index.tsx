@@ -273,7 +273,7 @@ function Dashboard() {
           <Kpi
             label="Com pendência fundiária"
             value={loadingNum(props.isLoading, fmtInt(comRisco))}
-            detail={`${fmtInt(sigefOk)} certificados no SIGEF`}
+            detail={comRisco > 0 ? "CAR pendente ou sem certificação SIGEF" : `${fmtInt(sigefOk)} certificados no SIGEF`}
             tone={comRisco > 0 ? "warn" : undefined}
           />
         </section>

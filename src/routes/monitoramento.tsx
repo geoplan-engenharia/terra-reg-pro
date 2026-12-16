@@ -137,7 +137,7 @@ function Monitoramento() {
                         {im.uf ? `/${im.uf}` : ""}
                       </div>
                     </div>
-                    <dl className="flex gap-6 text-[12.5px]">
+                    <dl className="grid grid-cols-[5.5rem_5.5rem] gap-x-6 text-[12.5px] md:grid-cols-[6rem_6rem_7rem]">
                       <div>
                         <dt className="text-muted-foreground">Área</dt>
                         <dd className="num font-medium">{(im.area_ha ?? 0).toLocaleString("pt-BR")} ha</dd>
@@ -153,7 +153,7 @@ function Monitoramento() {
                         </dd>
                       </div>
                     </dl>
-                    <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
+                    <div className="flex w-full items-center justify-between gap-3 sm:w-[11rem] sm:justify-end">
                       <span className={cn("text-[12.5px] font-medium", im.monitorado ? "text-success" : "text-muted-foreground")}>
                         {im.monitorado ? "Ativo" : "Pausado"}
                       </span>
