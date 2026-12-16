@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GeoTerraMark } from "./AppSidebar";
 
 const items: ReadonlyArray<{ to: string; icon: typeof LayoutDashboard; label: string; exact?: boolean }> = [
   { to: "/admin", icon: LayoutDashboard, label: "Dashboard", exact: true },
@@ -68,16 +69,16 @@ export function AdminLayout({ title, subtitle, children }: { title: string; subt
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="flex h-16 items-center gap-2 px-5 border-b border-sidebar-border">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-destructive/20 border border-destructive/40">
-            <ShieldCheck className="h-5 w-5 text-destructive" />
-          </div>
+        <div className="flex h-16 items-center gap-2.5 px-5 border-b border-sidebar-border">
+          <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-sidebar-accent text-sidebar-primary">
+            <GeoTerraMark className="h-6 w-6" />
+          </span>
           <div className="leading-tight">
-            <div className="text-sm font-semibold tracking-tight">Admin GeoTerra</div>
-            <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Painel da Plataforma</div>
+            <div className="font-display-wide text-[15px] font-semibold">GeoTerra</div>
+            <div className="text-[12px] text-sidebar-muted">Painel da plataforma</div>
           </div>
         </div>
-        <nav className="flex-1 p-3 space-y-1">
+        <nav aria-label="Administração" className="flex-1 px-3 py-4 space-y-0.5">
           {items.map((it) => {
             const active = it.exact ? pathname === it.to : pathname.startsWith(it.to);
             const Icon = it.icon;
@@ -85,43 +86,74 @@ export function AdminLayout({ title, subtitle, children }: { title: string; subt
               <Link
                 key={it.to}
                 to={it.to as never}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                  "relative flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] transition-colors focus-visible:outline-sidebar-ring",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium border-l-2 border-destructive pl-[10px]"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute -left-[3px] top-1/2 h-[7px] w-[7px] -translate-y-1/2 rotate-45 bg-sidebar-primary",
+                    active ? "opacity-100" : "opacity-0"
+                  )}
+                />
+                <Icon className={cn("h-4 w-4", active ? "text-sidebar-primary" : "text-sidebar-muted")} />
                 {it.label}
               </Link>
             );
           })}
           <Link
             to="/"
-            className="mt-4 flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/40 border-t border-sidebar-border pt-4"
+            className="mt-4 flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] text-sidebar-foreground/85 hover:bg-sidebar-accent/60 focus-visible:outline-sidebar-ring"
           >
             <ArrowLeft className="h-4 w-4" />
             Voltar ao app
           </Link>
         </nav>
-        <div className="p-4 border-t border-sidebar-border text-xs text-muted-foreground">
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
-            <div className="font-medium text-destructive">Super Admin</div>
-            <div className="mt-1 text-[11px]">{profile.email}</div>
+        <div className="border-t border-sidebar-border px-4 py-3">
+          <div className="inline-flex items-center gap-1.5 text-[13px] font-medium text-sidebar-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-sidebar-primary" /> Super admin
           </div>
+          <div className="mt-0.5 truncate text-[12px] text-sidebar-muted">{profile.email}</div>
         </div>
       </aside>
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="h-16 border-b border-border bg-card/60 backdrop-blur px-6 flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        <header className="h-16 shrink-0 border-b border-border bg-card px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display truncate text-[17px] font-semibold leading-tight">{title}</h1>
+            {subtitle && <p className="truncate text-[12.5px] text-muted-foreground">{subtitle}</p>}
           </div>
-          <div className="text-[11px] uppercase tracking-widest text-destructive font-medium">
-            Modo Plataforma
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[12px] font-medium text-destructive">
+              Modo plataforma
+            </span>
+            <Link to="/" className="md:hidden text-[12.5px] font-medium text-primary hover:underline">
+              Voltar ao app
+            </Link>
           </div>
         </header>
+        <nav aria-label="Administração" className="md:hidden flex gap-1 overflow-x-auto border-b border-border bg-card px-3 py-2">
+          {items.map((it) => {
+            const active = it.exact ? pathname === it.to : pathname.startsWith(it.to);
+            return (
+              <Link
+                key={it.to}
+                to={it.to as never}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "shrink-0 rounded-md px-3 py-1.5 text-[13px]",
+                  active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"
+                )}
+              >
+                {it.label}
+              </Link>
+            );
+          })}
+        </nav>
         <main className="flex-1 overflow-auto">{children}</main>
       </div>
     </div>

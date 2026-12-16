@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { AppSidebar } from "./AppSidebar";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { AppSidebar, MobileNav } from "./AppSidebar";
 import { AppHeader } from "./AppHeader";
 import { RequireAuth } from "./RequireAuth";
 import { TrialBanner } from "./TrialBanner";
@@ -39,15 +39,29 @@ function OnboardingHost({ openSignal }: { openSignal: number }) {
 
 export function AppLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   const [tutorialSignal, setTutorialSignal] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
   return (
     <RequireAuth>
       <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+        <a
+          href="#conteudo"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[4000] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+        >
+          Pular para o conteúdo
+        </a>
         <AppSidebar />
         <div className="flex flex-1 flex-col min-w-0">
           <TrialBanner />
-          <AppHeader title={title} subtitle={subtitle} onOpenTutorial={() => setTutorialSignal((s) => s + 1)} />
-          <main className="flex-1 overflow-auto">{children}</main>
+          <AppHeader
+            title={title}
+            subtitle={subtitle}
+            onOpenTutorial={() => setTutorialSignal((s) => s + 1)}
+            onOpenMenu={() => setMenuOpen(true)}
+          />
+          <main id="conteudo" className="flex-1 overflow-auto">{children}</main>
         </div>
+        <MobileNav open={menuOpen} onClose={closeMenu} />
         <OnboardingHost openSignal={tutorialSignal} />
       </div>
     </RequireAuth>
