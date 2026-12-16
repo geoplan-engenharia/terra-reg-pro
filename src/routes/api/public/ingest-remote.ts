@@ -1,0 +1,547 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createClient } from "@supabase/supabase-js";
+import {
+  parseRemoteConfig, normalizeUf, layerName, buildWfsUrl, buildArcgisQueryUrl, arcgisLayerUrl,
+  checkProviderUrl, buildAllowedHosts, normalizeGeometry, esriGeometryToGeoJSON, areaHa,
+  buildDropRegex, cleanProperties, pickMunicipality, pickUf, pickAreaHa, kindGeometryType,
+  kindCategory, clampPage, shortText, type RemoteConfig,
+} from "@/lib/remote-ingest-core";
+
+// POST /api/public/ingest-remote — importação automática de fontes oficiais (WFS / ArcGIS REST).
+//   {action:"start", provider_id, uf?} → cria/atualiza fonte + camada e abre a execução
+//   {action:"clear", job_id}           → apaga feições antigas da camada em lotes (~20 s por chamada)
+//   {action:"page",  job_id, page_size?} → baixa UMA página a partir de remote_offset e grava
+//   {action:"finish", job_id}          → finalize_layer_import (vincula CAR, monitoramento, sucesso)
+// O progresso fica em integration_jobs (remote_offset etc.), então cada chamada é curta e o
+// navegador orquestra o laço; uma página repetida após falha de rede continua do offset gravado.
+// Exige Bearer de um super admin (verificado no próprio handler).
+
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+const FETCH_TIMEOUT_MS = 25_000;
+const CLEAR_BUDGET_MS = 20_000;
+const CLEAR_BATCH = 5000;
+const INSERT_BATCH = 200;
+const MAX_BODY_BYTES = 80 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
+const STALE_JOB_MS = 2 * 60 * 60_000;
+
+const json = (b: unknown, status = 200) => Response.json(b, { status, headers: { "Cache-Control": "no-store" } });
+
+/** Erro com mensagem segura para mostrar ao administrador. */
+class IngestError extends Error {
+  constructor(message: string, public status = 400) { super(message); }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any;
+
+interface ProviderRow {
+  id: string; key: string; name: string; description: string | null; kind: string;
+  layer_type: string; layer_kind: string | null; default_color: string | null; status: string;
+  config: unknown;
+}
+
+interface JobRow {
+  id: string; provider_id: string; layer_id: string | null; status: string; uf: string | null;
+  remote_offset: number | null; processed_features: number | null; failed_features: number | null;
+  total_features: number | null;
+}
+
+// ---------- hosts permitidos (cache curto por isolate) -------------------
+let hostsCache: { at: number; hosts: Set<string> } | null = null;
+
+async function allowedHosts(admin: Db): Promise<Set<string>> {
+  if (hostsCache && Date.now() - hostsCache.at < 5 * 60_000) return hostsCache.hosts;
+  const { data, error } = await admin.from("integration_providers").select("config");
+  if (error) throw new IngestError("Não foi possível ler a lista de provedores", 500);
+  const configs = ((data ?? []) as { config: Record<string, unknown> | null }[])
+    .map((r) => r.config)
+    .filter((c) => c && (c.protocol === "wfs" || c.protocol === "arcgis"));
+  const extra = (process.env.INGEST_EXTRA_HOSTS ?? "").split(",");
+  const hosts = buildAllowedHosts(configs, extra);
+  hostsCache = { at: Date.now(), hosts };
+  return hosts;
+}
+
+function assertAllowed(url: string, hosts: Set<string>): URL {
+  let u: URL;
+  try { u = checkProviderUrl(url); } catch (e) { throw new IngestError((e as Error).message); }
+  if (!hosts.has(u.hostname.toLowerCase())) {
+    throw new IngestError(`Host ${u.hostname} não está na lista de fontes permitidas`);
+  }
+  return u;
+}
+
+// ---------- busca remota --------------------------------------------------
+async function remoteFetch(url: string, hosts: Set<string>): Promise<{ status: number; text: string; type: string }> {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    assertAllowed(current, hosts);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(current, {
+        method: "GET",
+        redirect: "manual",
+        signal: ctrl.signal,
+        headers: { Accept: "application/json, application/geo+json;q=0.9, */*;q=0.1", "User-Agent": "GeoTerra-Ingest/1.0" },
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      if ((e as Error).name === "AbortError") {
+        throw new IngestError(`A fonte não respondeu em ${FETCH_TIMEOUT_MS / 1000} s (tempo esgotado). Tente novamente ou use páginas menores.`, 504);
+      }
+      throw new IngestError("Falha de rede ao acessar a fonte oficial (servidor fora do ar ou recusando conexões).", 502);
+    }
+    if (res.status >= 300 && res.status < 400) {
+      clearTimeout(timer);
+      const loc = res.headers.get("location");
+      if (!loc) throw new IngestError(`A fonte respondeu com redirecionamento (${res.status}) sem destino`, 502);
+      current = new URL(loc, current).toString();
+      continue;
+    }
+    try {
+      const len = Number(res.headers.get("content-length") ?? 0);
+      if (len > MAX_BODY_BYTES) {
+        throw new IngestError("A página retornada pela fonte é grande demais. Reduza o tamanho da página.", 502);
+      }
+      const text = await res.text();
+      if (text.length > MAX_BODY_BYTES) {
+        throw new IngestError("A página retornada pela fonte é grande demais. Reduza o tamanho da página.", 502);
+      }
+      return { status: res.status, text, type: res.headers.get("content-type") ?? "" };
+    } catch (e) {
+      if (e instanceof IngestError) throw e;
+      if ((e as Error).name === "AbortError") {
+        throw new IngestError(`A fonte demorou mais de ${FETCH_TIMEOUT_MS / 1000} s para enviar os dados. Tente novamente ou use páginas menores.`, 504);
+      }
+      throw new IngestError("A conexão com a fonte caiu durante o download.", 502);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new IngestError("A fonte redirecionou vezes demais", 502);
+}
+
+/** Lê JSON; transforma respostas XML/HTML (ExceptionReport, páginas de erro) em mensagens claras. */
+function parseRemote(r: { status: number; text: string }, what: string): Record<string, unknown> {
+  const t = r.text.trimStart();
+  if (t.startsWith("<")) {
+    const m = t.match(/<(?:ows:)?ExceptionText>([\s\S]*?)<\/(?:ows:)?ExceptionText>/i)
+      ?? t.match(/<ServiceException[^>]*>([\s\S]*?)<\/ServiceException>/i)
+      ?? t.match(/<title>([\s\S]*?)<\/title>/i);
+    const detail = m ? shortText(m[1]) : `HTTP ${r.status}`;
+    throw new IngestError(`${what} recusou a consulta: ${detail}`, 502);
+  }
+  if (r.status >= 400 && !t.startsWith("{")) {
+    throw new IngestError(`${what} respondeu com erro HTTP ${r.status}${t ? `: ${shortText(t, 200)}` : ""}`, 502);
+  }
+  let body: unknown;
+  try { body = JSON.parse(t); } catch {
+    throw new IngestError(`${what} devolveu uma resposta que não é JSON válido (HTTP ${r.status}).`, 502);
+  }
+  if (!body || typeof body !== "object") throw new IngestError(`${what} devolveu uma resposta vazia.`, 502);
+  const b = body as Record<string, unknown>;
+  const err = b.error as { message?: string; details?: unknown; code?: number } | undefined;
+  if (err && typeof err === "object") {
+    const det = Array.isArray(err.details) ? err.details.filter((d) => typeof d === "string").join("; ") : "";
+    throw new IngestError(`${what} recusou a consulta: ${shortText(`${err.message ?? "erro"}${det ? ` (${det})` : ""}`)}`, 502);
+  }
+  if (r.status >= 400) throw new IngestError(`${what} respondeu com erro HTTP ${r.status}.`, 502);
+  return b;
+}
+
+interface RemotePage {
+  features: { geometry: unknown; properties: Record<string, unknown> }[];
+  total: number | null;
+  exceeded: boolean | null;
+}
+
+async function fetchWfsPage(cfg: RemoteConfig, uf: string | null, offset: number, count: number, hosts: Set<string>, started: number): Promise<RemotePage> {
+  const attempts: (string | undefined)[] = cfg.sort_by ? [cfg.sort_by, undefined] : [undefined];
+  let lastErr: unknown;
+  for (const sortBy of attempts) {
+    if (lastErr && Date.now() - started > 15_000) break; // sem tempo para outra tentativa
+    try {
+      const r = await remoteFetch(buildWfsUrl(cfg, uf, offset, count, sortBy), hosts);
+      const b = parseRemote(r, "O servidor WFS");
+      if (!Array.isArray(b.features)) throw new IngestError("O servidor WFS não devolveu uma lista de feições.", 502);
+      const nm = typeof b.numberMatched === "number" ? b.numberMatched
+        : typeof b.totalFeatures === "number" ? b.totalFeatures : null;
+      return {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        features: (b.features as any[]).map((f) => ({ geometry: f?.geometry, properties: f?.properties ?? {} })),
+        total: nm, exceeded: null,
+      };
+    } catch (e) {
+      lastErr = e;
+      // erros de rede/tempo não melhoram sem sortBy
+      if (e instanceof IngestError && e.status !== 502) break;
+      if (e instanceof IngestError && /rede|conexão|caiu/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+// metadados da camada ArcGIS (campo OID, limite de registros, formatos)
+const arcgisMeta = new Map<string, { at: number; oid?: string; max?: number; geojson: boolean; paging: boolean }>();
+
+async function getArcgisMeta(cfg: RemoteConfig, hosts: Set<string>) {
+  const key = arcgisLayerUrl(cfg);
+  const cached = arcgisMeta.get(key);
+  if (cached && Date.now() - cached.at < 30 * 60_000) return cached;
+  const meta = { at: Date.now(), oid: undefined as string | undefined, max: undefined as number | undefined, geojson: true, paging: true };
+  try {
+    const u = new URL(key); u.searchParams.set("f", "json");
+    const b = parseRemote(await remoteFetch(u.toString(), hosts), "O servidor ArcGIS");
+    if (typeof b.objectIdField === "string") meta.oid = b.objectIdField;
+    else if (Array.isArray(b.fields)) {
+      const f = (b.fields as { name?: string; type?: string }[]).find((x) => x.type === "esriFieldTypeOID");
+      if (f?.name) meta.oid = f.name;
+    }
+    if (typeof b.maxRecordCount === "number" && b.maxRecordCount > 0) meta.max = b.maxRecordCount;
+    if (typeof b.supportedQueryFormats === "string") meta.geojson = /geojson/i.test(b.supportedQueryFormats);
+    const adv = b.advancedQueryCapabilities as { supportsPagination?: boolean } | undefined;
+    if (adv && adv.supportsPagination === false) meta.paging = false;
+  } catch (e) {
+    if (e instanceof IngestError && e.status === 504) throw e;
+    // sem metadados: segue com padrões
+  }
+  arcgisMeta.set(key, meta);
+  return meta;
+}
+
+async function fetchArcgisPage(
+  cfg: RemoteConfig, uf: string | null, offset: number, count: number, needTotal: boolean,
+  hosts: Set<string>, started: number,
+): Promise<RemotePage & { count: number }> {
+  const meta = await getArcgisMeta(cfg, hosts);
+  if (!meta.paging) throw new IngestError("Este serviço ArcGIS não permite paginação (resultOffset).", 502);
+  const n = meta.max ? Math.min(count, meta.max) : count;
+  let total: number | null = null;
+  if (needTotal) {
+    try {
+      const b = parseRemote(await remoteFetch(buildArcgisQueryUrl(cfg, uf, { countOnly: true }), hosts), "O servidor ArcGIS");
+      if (typeof b.count === "number") total = b.count;
+    } catch (e) {
+      if (e instanceof IngestError && e.status === 504) throw e;
+    }
+  }
+  const order = meta.oid ?? "OBJECTID";
+  const attempts: { format: "geojson" | "json"; orderBy?: string }[] = [];
+  if (meta.geojson) attempts.push({ format: "geojson", orderBy: order }, { format: "geojson" });
+  attempts.push({ format: "json", orderBy: order }, { format: "json" });
+  let lastErr: unknown;
+  for (const a of attempts) {
+    if (lastErr && Date.now() - started > 15_000) break;
+    try {
+      const r = await remoteFetch(buildArcgisQueryUrl(cfg, uf, { offset, count: n, ...a }), hosts);
+      const b = parseRemote(r, "O servidor ArcGIS");
+      if (!Array.isArray(b.features)) throw new IngestError("O servidor ArcGIS não devolveu uma lista de feições.", 502);
+      const props = b.properties as { exceededTransferLimit?: boolean } | undefined;
+      const exceeded = typeof b.exceededTransferLimit === "boolean" ? b.exceededTransferLimit
+        : typeof props?.exceededTransferLimit === "boolean" ? props.exceededTransferLimit : null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const raw = b.features as any[];
+      const features = a.format === "geojson"
+        ? raw.map((f) => ({ geometry: f?.geometry, properties: f?.properties ?? {} }))
+        : raw.map((f) => ({ geometry: esriGeometryToGeoJSON(f?.geometry), properties: f?.attributes ?? {} }));
+      if (a.format === "json") {
+        const sr = b.spatialReference as { wkid?: number; latestWkid?: number } | undefined;
+        const wkid = sr?.latestWkid ?? sr?.wkid;
+        if (wkid && wkid !== 4326 && wkid !== 4674 && wkid !== 4618) {
+          throw new IngestError(`O servidor ArcGIS devolveu coordenadas em EPSG:${wkid} em vez de graus.`, 502);
+        }
+      }
+      return { features, total, exceeded, count: n };
+    } catch (e) {
+      lastErr = e;
+      if (e instanceof IngestError && e.status !== 502) break;
+      if (e instanceof IngestError && /rede|conexão|caiu/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+// ---------- gravação -------------------------------------------------------
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function insertRows(admin: Db, rows: any[]): Promise<{ inserted: number; failed: number; lastError: string | null }> {
+  let inserted = 0, failed = 0;
+  let lastError: string | null = null;
+  for (let i = 0; i < rows.length; i += INSERT_BATCH) {
+    const part = rows.slice(i, i + INSERT_BATCH);
+    const { error } = await admin.from("data_layer_features").insert(part);
+    if (!error) { inserted += part.length; continue; }
+    lastError = error.message;
+    // uma geometria ruim derruba o lote inteiro: tenta em pedaços menores
+    for (let j = 0; j < part.length; j += 50) {
+      const sub = part.slice(j, j + 50);
+      const { error: e2 } = await admin.from("data_layer_features").insert(sub);
+      if (e2) { failed += sub.length; lastError = e2.message; } else inserted += sub.length;
+    }
+  }
+  return { inserted, failed, lastError };
+}
+
+// ---------- ações ----------------------------------------------------------
+async function loadProvider(admin: Db, id: string): Promise<ProviderRow> {
+  const { data, error } = await admin.from("integration_providers")
+    .select("id, key, name, description, kind, layer_type, layer_kind, default_color, status, config")
+    .eq("id", id).maybeSingle();
+  if (error) throw new IngestError("Não foi possível ler o provedor", 500);
+  if (!data) throw new IngestError("Provedor não encontrado", 404);
+  return data as ProviderRow;
+}
+
+async function loadJob(admin: Db, id: string): Promise<JobRow> {
+  const { data, error } = await admin.from("integration_jobs")
+    .select("id, provider_id, layer_id, status, uf, remote_offset, processed_features, failed_features, total_features")
+    .eq("id", id).maybeSingle();
+  if (error) throw new IngestError("Não foi possível ler a execução", 500);
+  if (!data) throw new IngestError("Execução não encontrada", 404);
+  return data as JobRow;
+}
+
+async function actionStart(admin: Db, userId: string, body: Record<string, unknown>) {
+  if (typeof body.provider_id !== "string" || !UUID_RE.test(body.provider_id)) throw new IngestError("provider_id inválido");
+  const provider = await loadProvider(admin, body.provider_id);
+  if (provider.status !== "ativo") throw new IngestError("Provedor não está ativo");
+  let cfg: RemoteConfig;
+  try { cfg = parseRemoteConfig(provider.config); } catch (e) { throw new IngestError((e as Error).message); }
+  const hosts = await allowedHosts(admin);
+  assertAllowed(cfg.url, hosts);
+
+  const uf = cfg.national ? null : normalizeUf(body.uf);
+  if (!cfg.national && !uf) throw new IngestError("Selecione uma UF válida");
+
+  // evita duas importações simultâneas da mesma camada
+  let running = admin.from("integration_jobs").select("id, started_at")
+    .eq("provider_id", provider.id).eq("status", "processando");
+  running = uf ? running.eq("uf", uf) : running.is("uf", null);
+  const { data: runningJobs } = await running.limit(5);
+  const fresh = ((runningJobs ?? []) as { id: string; started_at: string | null }[])
+    .filter((j) => j.started_at && Date.now() - new Date(j.started_at).getTime() < STALE_JOB_MS);
+  if (fresh.length > 0) {
+    throw new IngestError("Já existe uma importação em andamento para esta fonte e UF. Cancele-a ou aguarde.", 409);
+  }
+
+  const dsKey = `${provider.key}-${uf ? uf.toLowerCase() : "br"}`;
+  const name = layerName(cfg, provider.name, uf);
+  const kind = provider.layer_kind ?? "outros";
+  const now = new Date().toISOString();
+
+  const { error: dsErr } = await admin.from("data_sources").upsert({
+    key: dsKey,
+    name,
+    description: provider.description,
+    source_kind: "geoespacial",
+    source_type: "api",
+    category: kindCategory(kind),
+    status: "ativa",
+    enabled: true,
+    endpoint_url: cfg.url,
+  }, { onConflict: "key" });
+  if (dsErr) throw new IngestError(`Falha ao registrar a fonte de dados: ${dsErr.message}`, 500);
+
+  const layerFields = {
+    name,
+    layer_type: provider.layer_type ?? "outros",
+    kind,
+    geometry_type: kindGeometryType(kind),
+    status: "ativa",
+    uf,
+    attribution: cfg.attribution ?? null,
+  };
+  const { data: existing } = await admin.from("data_layers").select("id").eq("data_source_key", dsKey).maybeSingle();
+  let layerId: string;
+  if (existing?.id) {
+    // camada já existe: mantém cor e visibilidade escolhidas pelo administrador
+    const { error } = await admin.from("data_layers").update(layerFields).eq("id", existing.id);
+    if (error) throw new IngestError(`Falha ao atualizar a camada: ${error.message}`, 500);
+    layerId = existing.id;
+  } else {
+    const { data: created, error } = await admin.from("data_layers").insert({
+      ...layerFields,
+      data_source_key: dsKey,
+      color: provider.default_color ?? "#5fbb6f",
+      visible_to_users: true,
+    }).select("id").single();
+    if (error) throw new IngestError(`Falha ao criar a camada: ${error.message}`, 500);
+    layerId = created.id;
+  }
+
+  const { data: job, error: jobErr } = await admin.from("integration_jobs").insert({
+    provider_id: provider.id,
+    triggered_by: userId,
+    status: "processando",
+    uf,
+    source_label: `${cfg.attribution ?? provider.name} — importação automática${uf ? ` (${uf})` : " (Brasil)"}`,
+    layer_id: layerId,
+    remote_offset: 0,
+    processed_features: 0,
+    failed_features: 0,
+    started_at: now,
+    log: "Preparando importação automática...",
+  }).select("id").single();
+  if (jobErr) throw new IngestError(`Falha ao criar a execução: ${jobErr.message}`, 500);
+  return { job_id: job.id as string, layer_id: layerId, layer_name: name, page_size: cfg.page_size };
+}
+
+async function actionClear(admin: Db, user: Db, body: Record<string, unknown>, started: number) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status === "cancelado") return { removed: 0, done: true, cancelled: true };
+  if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
+  if (!job.layer_id) throw new IngestError("Execução sem camada");
+  let removed = 0, done = false;
+  while (Date.now() - started < CLEAR_BUDGET_MS) {
+    const { data, error } = await user.rpc("clear_layer_features_batch", { _layer_id: job.layer_id, _limit: CLEAR_BATCH });
+    if (error) throw new IngestError(`Falha ao limpar feições antigas: ${error.message}`, 500);
+    const n = Number(data ?? 0);
+    removed += n;
+    if (n < CLEAR_BATCH) { done = true; break; }
+  }
+  await admin.from("integration_jobs").update({
+    log: done ? "Feições antigas removidas. Baixando dados da fonte..." : `Removendo feições antigas (${removed.toLocaleString("pt-BR")} nesta etapa)...`,
+  }).eq("id", job.id);
+  return { removed, done };
+}
+
+async function actionPage(admin: Db, body: Record<string, unknown>, started: number) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status === "cancelado") {
+    return { inserted: 0, failed: 0, offset: job.remote_offset ?? 0, total: job.total_features, hasMore: false, cancelled: true };
+  }
+  if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
+  if (!job.layer_id) throw new IngestError("Execução sem camada");
+
+  const provider = await loadProvider(admin, job.provider_id);
+  let cfg: RemoteConfig;
+  try { cfg = parseRemoteConfig(provider.config); } catch (e) { throw new IngestError((e as Error).message); }
+  const hosts = await allowedHosts(admin);
+  const uf = cfg.national ? null : normalizeUf(job.uf);
+  if (!cfg.national && !uf) throw new IngestError("Execução sem UF válida");
+
+  const { data: layer } = await admin.from("data_layers").select("data_source_key").eq("id", job.layer_id).maybeSingle();
+  if (!layer?.data_source_key) throw new IngestError("Camada da execução não encontrada", 404);
+
+  const offset = Math.max(0, job.remote_offset ?? 0);
+  // o cliente só pode diminuir a página (útil para tentar de novo quando a fonte é lenta)
+  const count = Math.min(cfg.page_size, clampPage(body.page_size, cfg.page_size));
+
+  let page: RemotePage;
+  let usedCount = count;
+  try {
+    if (cfg.protocol === "wfs") {
+      page = await fetchWfsPage(cfg, uf, offset, count, hosts, started);
+    } else {
+      const r = await fetchArcgisPage(cfg, uf, offset, count, offset === 0 || job.total_features == null, hosts, started);
+      page = r; usedCount = r.count;
+    }
+  } catch (e) {
+    const msg = e instanceof IngestError ? e.message : "Erro inesperado ao consultar a fonte.";
+    await admin.from("integration_jobs").update({ log: `Falha ao baixar a partir da feição ${offset.toLocaleString("pt-BR")}: ${msg}` }).eq("id", job.id);
+    throw e instanceof IngestError ? e : new IngestError(msg, 502);
+  }
+
+  const drop = buildDropRegex(cfg.drop_pattern);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows: any[] = [];
+  let failed = 0;
+  for (const f of page.features) {
+    const geom = normalizeGeometry(f.geometry);
+    if (!geom) { failed++; continue; }
+    const props = cleanProperties(f.properties, drop);
+    rows.push({
+      layer_id: job.layer_id,
+      data_source_key: layer.data_source_key,
+      geometry_geojson: geom,
+      properties_json: props,
+      municipality: pickMunicipality(props),
+      uf: uf ?? pickUf(props),
+      area_ha: pickAreaHa(props) ?? areaHa(geom),
+    });
+  }
+  const ins = await insertRows(admin, rows);
+  failed += ins.failed;
+
+  const returned = page.features.length;
+  const newOffset = offset + returned;
+  const total = page.total ?? job.total_features ?? null;
+  let hasMore: boolean;
+  if (returned === 0) hasMore = false;
+  else if (total != null) hasMore = newOffset < total;
+  else if (page.exceeded != null) hasMore = page.exceeded;
+  else hasMore = true; // sem total informado: segue até vir uma página vazia
+
+  const processed = (job.processed_features ?? 0) + returned;
+  const failedTotal = (job.failed_features ?? 0) + failed;
+  const totalTxt = total != null ? `/${total.toLocaleString("pt-BR")}` : "";
+  await admin.from("integration_jobs").update({
+    remote_offset: newOffset,
+    processed_features: processed,
+    failed_features: failedTotal,
+    total_features: total ?? (hasMore ? null : newOffset),
+    log: `Baixadas ${newOffset.toLocaleString("pt-BR")}${totalTxt} feições${failedTotal > 0 ? ` (${failedTotal.toLocaleString("pt-BR")} com erro${ins.lastError ? `; último: ${shortText(ins.lastError, 120)}` : ""})` : ""}.`,
+  }).eq("id", job.id);
+
+  return { inserted: ins.inserted, failed, offset: newOffset, total, hasMore, page_size: usedCount };
+}
+
+async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status === "cancelado") throw new IngestError("Importação cancelada pelo usuário", 409);
+  await admin.from("integration_jobs").update({ log: "Finalizando: vinculando imóveis e rodando monitoramento..." }).eq("id", job.id);
+  const { data, error } = await user.rpc("finalize_layer_import", { _job_id: job.id });
+  if (error) throw new IngestError(`Falha ao finalizar a importação: ${error.message}`, 500);
+  return data ?? {};
+}
+
+export const Route = createFileRoute("/api/public/ingest-remote")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const started = Date.now();
+        const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+        if (!token) return json({ error: "Não autenticado" }, 401);
+        const url = process.env.SUPABASE_URL!;
+        const key = process.env.SUPABASE_PUBLISHABLE_KEY!;
+        const user: Db = createClient(url, key, {
+          global: { headers: { Authorization: `Bearer ${token}` } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data: claims } = await user.auth.getClaims(token);
+        const userId = claims?.claims?.sub as string | undefined;
+        if (!userId) return json({ error: "Não autenticado" }, 401);
+        const { data: isAdmin } = await user.rpc("is_super_admin");
+        if (!isAdmin) return json({ error: "Apenas super admin" }, 403);
+
+        let body: Record<string, unknown>;
+        try {
+          const parsed = await request.json();
+          if (!parsed || typeof parsed !== "object") throw new Error();
+          body = parsed as Record<string, unknown>;
+        } catch { return json({ error: "JSON inválido" }, 400); }
+
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const admin = supabaseAdmin as Db;
+        try {
+          switch (body.action) {
+            case "start": return json(await actionStart(admin, userId, body));
+            case "clear": return json(await actionClear(admin, user, body, started));
+            case "page": return json(await actionPage(admin, body, started));
+            case "finish": return json(await actionFinish(admin, user, body));
+            default: return json({ error: "Ação inválida (use start, clear, page ou finish)" }, 400);
+          }
+        } catch (e) {
+          if (e instanceof IngestError) return json({ error: e.message }, e.status);
+          console.error("ingest-remote", e);
+          return json({ error: "Erro interno na importação. Tente novamente." }, 500);
+        }
+      },
+    },
+  },
+});
