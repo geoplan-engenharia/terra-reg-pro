@@ -14,12 +14,14 @@ import {
   type IntegrationProvider, type IntegrationJobStatus, type IntegrationJob,
   type ImportProgress,
 } from "@/lib/integration-queries";
+import { RemoteIngestSection } from "@/components/RemoteIngestSection";
+import { isRemoteProvider, KIND_LABELS } from "@/lib/remote-ingest-core";
 
 export const Route = createFileRoute("/admin/integracoes")({
   head: () => ({
     meta: [
       { title: "Integrações — Admin GeoTerra" },
-      { name: "description", content: "Gestão de integrações com fontes externas (SICAR, MapBiomas, IBAMA)." },
+      { name: "description", content: "Gestão de integrações com fontes oficiais (SIGEF, CAR, IBAMA, INPE, FUNAI, ANA) e upload de shapefiles." },
     ],
   }),
   component: IntegracoesPage,
@@ -54,6 +56,12 @@ function IntegracoesPage() {
     () => providers.filter((p) => p.kind === "shapefile_upload"),
     [providers]
   );
+  const uploadProviders = useMemo(
+    () => sicarProviders.filter((p) => p.status === "ativo"),
+    [sicarProviders]
+  );
+  const otherProviders = useMemo(() => providers.filter((p) => !isRemoteProvider(p)), [providers]);
+  const providerById = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
 
   const handleSeed = async () => {
     try {
@@ -76,6 +84,9 @@ function IntegracoesPage() {
   return (
     <AdminLayout title="Integrações" subtitle="Gerencie provedores reais de dados e execute ingestões">
       <div className="p-6 space-y-6 max-w-7xl">
+        {/* Fontes oficiais com importação automática (WFS / ArcGIS) */}
+        <RemoteIngestSection providers={providers} jobs={jobs} />
+
         {/* Header actions */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -83,7 +94,7 @@ function IntegracoesPage() {
               <Plug className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <div className="text-sm font-semibold">Provedores configurados</div>
+              <div className="text-sm font-semibold">Upload de shapefile e outros provedores</div>
               <div className="text-xs text-muted-foreground">
                 {providers.length} provedor(es) · {jobs.length} execução(ões) recente(s)
               </div>
@@ -130,16 +141,15 @@ function IntegracoesPage() {
         <div className="rounded-lg border border-info/30 bg-info/5 p-4 flex gap-3">
           <AlertCircle className="h-5 w-5 text-info shrink-0 mt-0.5" />
           <div className="text-xs text-foreground/90 space-y-1.5">
-            <div className="font-semibold text-sm text-info">Sobre a integração com o SICAR</div>
+            <div className="font-semibold text-sm text-info">Sobre o upload de shapefile</div>
             <p>
-              O SICAR oficial (car.gov.br) <strong>não disponibiliza API pública</strong>. A ingestão é feita
-              através do <strong>download manual dos shapefiles estaduais</strong> diretamente no portal SICAR
-              (área pública → "Base de downloads"). Após baixar o ZIP do estado desejado, faça o upload abaixo
-              e o sistema irá:
+              Use o upload quando a fonte oficial não estiver disponível na importação automática acima
+              (ex.: <strong>shapefiles estaduais do SICAR</strong>, baixados em car.gov.br → "Base de downloads",
+              ou bases recebidas de órgãos estaduais). Escolha o provedor de destino e a UF; o sistema irá:
             </p>
             <ol className="list-decimal pl-4 space-y-0.5">
-              <li>Parsear o shapefile e extrair todos os polígonos CAR;</li>
-              <li>Criar/atualizar a camada geoespacial visível no mapa;</li>
+              <li>Ler o shapefile no navegador e extrair os polígonos;</li>
+              <li>Criar/atualizar a camada do provedor nesta UF, visível no mapa;</li>
               <li>Cruzar automaticamente com imóveis cadastrados (via código CAR) e atualizar status, área e localização.</li>
             </ol>
           </div>
@@ -147,18 +157,18 @@ function IntegracoesPage() {
 
         {/* Providers grid */}
         <div className="space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Provedores</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Provedores por upload</div>
           {isLoading ? (
             <div className="text-xs text-muted-foreground flex items-center gap-2">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando...
             </div>
-          ) : providers.length === 0 ? (
+          ) : otherProviders.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
               Nenhum provedor configurado. Clique em "Criar provedor SICAR" para começar.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {providers.map((p) => (
+              {otherProviders.map((p) => (
                 <ProviderCard
                   key={p.id}
                   provider={p}
@@ -181,8 +191,9 @@ function IntegracoesPage() {
                 <thead className="bg-muted/30 text-muted-foreground">
                   <tr>
                     <th className="text-left px-3 py-2 font-medium">Status</th>
+                    <th className="text-left px-3 py-2 font-medium">Fonte</th>
                     <th className="text-left px-3 py-2 font-medium">UF</th>
-                    <th className="text-left px-3 py-2 font-medium">Arquivo</th>
+                    <th className="text-left px-3 py-2 font-medium">Origem</th>
                     <th className="text-right px-3 py-2 font-medium">Feições</th>
                     <th className="text-right px-3 py-2 font-medium">Imóveis vinculados</th>
                     <th className="text-left px-3 py-2 font-medium">Quando</th>
@@ -192,6 +203,8 @@ function IntegracoesPage() {
                 <tbody>
                   {jobs.map((j) => {
                     const s = statusBadge[j.status];
+                    const prov = providerById.get(j.provider_id);
+                    const remoteJob = prov ? isRemoteProvider(prov) : false;
                     return (
                       <tr key={j.id} className="border-t border-border">
                         <td className="px-3 py-2">
@@ -200,7 +213,14 @@ function IntegracoesPage() {
                             {s.label}
                           </span>
                         </td>
-                        <td className="px-3 py-2">{j.uf ?? "—"}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-1.5 max-w-[14rem]">
+                            {prov && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: prov.default_color }} aria-hidden="true" />}
+                            <span className="truncate" title={prov?.name ?? ""}>{prov?.name ?? "—"}</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">{remoteJob ? "Automática" : "Upload"}</div>
+                        </td>
+                        <td className="px-3 py-2">{j.uf ?? (remoteJob ? "BR" : "—")}</td>
                         <td className="px-3 py-2 max-w-xs truncate" title={j.source_label ?? ""}>
                           {j.source_label ?? "—"}
                         </td>
@@ -213,6 +233,9 @@ function IntegracoesPage() {
                           )}
                           {j.log && j.status === "processando" && (
                             <div className="text-info text-[10px] mt-0.5">{j.log}</div>
+                          )}
+                          {j.status === "processando" && !j.total_features && j.processed_features > 0 && (
+                            <div className="text-[10px] text-muted-foreground mt-0.5">{j.processed_features.toLocaleString("pt-BR")} feições baixadas</div>
                           )}
                           {j.status === "processando" && j.total_features && j.total_features > 0 && (
                             <div className="mt-1 h-1 w-32 rounded-full bg-muted overflow-hidden">
@@ -300,17 +323,18 @@ function IntegracoesPage() {
       {selectedProvider && (
         <UploadModal
           provider={selectedProvider}
+          providers={uploadProviders}
           onClose={() => { if (!ingest.isPending) { setSelectedProvider(null); setProgress(null); } }}
           progress={progress}
-          onSubmit={async (file, uf, label) => {
+          onSubmit={async (provider, file, uf, label) => {
             try {
               setProgress({ phase: "parsing", processed: 0, total: 0, failed: 0 });
-              const result = await ingest.mutateAsync({ provider: selectedProvider, file, uf, label });
+              const result = await ingest.mutateAsync({ provider, file, uf, label });
               const failed = result?.failed ?? 0;
               if (failed > 0) {
-                toast.warning(`⚠️ ${result?.features ?? 0} importadas, ${failed} com erro.`);
+                toast.warning(`${result?.features ?? 0} importadas, ${failed} com erro.`);
               } else {
-                toast.success(`✅ ${result?.features ?? 0} feições importadas, ${result?.linked ?? 0} imóveis vinculados.`);
+                toast.success(`${result?.features ?? 0} feições importadas, ${result?.linked ?? 0} imóveis vinculados.`);
               }
               setSelectedProvider(null);
               setProgress(null);
@@ -392,7 +416,7 @@ function ProviderCard({ provider, onUpload, jobsCount }: { provider: Integration
           <div>
             <div className="text-sm font-semibold">{provider.name}</div>
             <div className="text-[10px] text-muted-foreground uppercase tracking-wide">
-              {provider.kind} · {provider.layer_type}
+              {provider.kind === "shapefile_upload" ? "Upload de shapefile" : provider.kind} · {KIND_LABELS[provider.layer_kind ?? ""] ?? provider.layer_type}
             </div>
           </div>
         </div>
@@ -422,14 +446,18 @@ function ProviderCard({ provider, onUpload, jobsCount }: { provider: Integration
 }
 
 function UploadModal({
-  provider, onClose, onSubmit, isSubmitting, progress,
+  provider: initialProvider, providers, onClose, onSubmit, isSubmitting, progress,
 }: {
   provider: IntegrationProvider;
+  providers: IntegrationProvider[];
   onClose: () => void;
-  onSubmit: (file: File, uf: string, label?: string) => void;
+  onSubmit: (provider: IntegrationProvider, file: File, uf: string, label?: string) => void;
   isSubmitting: boolean;
   progress: ImportProgress | null;
 }) {
+  const options = providers.some((p) => p.id === initialProvider.id) ? providers : [initialProvider, ...providers];
+  const [providerId, setProviderId] = useState(initialProvider.id);
+  const provider = options.find((p) => p.id === providerId) ?? initialProvider;
   const [uf, setUf] = useState("");
   const [label, setLabel] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -443,6 +471,7 @@ function UploadModal({
       ? `Lendo shapefile localmente... ${progress.total.toLocaleString("pt-BR")} feições encontradas`
       : "Lendo shapefile localmente no navegador...",
     starting: "Preparando camada...",
+    clearing: `Limpando feições antigas da camada... ${progress?.processed.toLocaleString("pt-BR") ?? 0} removidas`,
     processing: `Processando feições... ${progress?.processed.toLocaleString("pt-BR") ?? 0} / ${progress?.total.toLocaleString("pt-BR") ?? 0}`,
     finalizing: "Cruzando com imóveis cadastrados...",
     tiles: "Pré-gerando recortes do mapa...",
@@ -457,14 +486,36 @@ function UploadModal({
             <div className="text-sm font-semibold">Enviar shapefile</div>
             <div className="text-[11px] text-muted-foreground">{provider.name}</div>
           </div>
-          <button disabled={isSubmitting} onClick={onClose} className="text-muted-foreground hover:text-foreground disabled:opacity-30"><X className="h-4 w-4" /></button>
+          <button disabled={isSubmitting} onClick={onClose} aria-label="Fechar" className="text-muted-foreground hover:text-foreground disabled:opacity-30"><X className="h-4 w-4" /></button>
         </div>
         <div className="p-4 space-y-3">
           <div>
-            <label className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium flex items-center gap-1">
+            <label htmlFor="upload-provider" className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium flex items-center gap-1">
+              <Layers className="h-3 w-3" /> Destino (provedor e tipo de camada)
+            </label>
+            <select
+              id="upload-provider"
+              value={providerId}
+              disabled={isSubmitting}
+              onChange={(e) => setProviderId(e.target.value)}
+              className="mt-1 w-full h-9 rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+            >
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {KIND_LABELS[p.layer_kind ?? ""] ?? p.layer_type}
+                </option>
+              ))}
+            </select>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Cada provedor e UF tem a sua própria camada; reenviar substitui só a camada desta UF.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="upload-uf" className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium flex items-center gap-1">
               <MapPin className="h-3 w-3" /> Estado (UF)
             </label>
             <select
+              id="upload-uf"
               value={uf}
               onChange={(e) => setUf(e.target.value)}
               className="mt-1 w-full h-9 rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -502,7 +553,7 @@ function UploadModal({
             )}
           </div>
           <div className="rounded-md border border-warning/30 bg-warning/5 p-2.5 text-[11px] text-foreground/90">
-            ⚠️ Arquivos podem ter centenas de MB. O processamento é feito em lotes de 500 feições — você verá o progresso em tempo real.
+            Arquivos podem ter centenas de MB. O processamento é feito em lotes de 500 feições — você verá o progresso em tempo real.
           </div>
 
           {progress && (
@@ -518,7 +569,7 @@ function UploadModal({
                 />
               </div>
               {progress.failed > 0 && (
-                <div className="text-[10px] text-warning">⚠️ {progress.failed.toLocaleString("pt-BR")} feição(ões) com erro</div>
+                <div className="text-[10px] text-warning">{progress.failed.toLocaleString("pt-BR")} feição(ões) com erro</div>
               )}
             </div>
           )}
@@ -529,7 +580,7 @@ function UploadModal({
           </button>
           <button
             disabled={!uf || !file || isSubmitting}
-            onClick={() => file && onSubmit(file, uf, label || undefined)}
+            onClick={() => file && onSubmit(provider, file, uf, label || undefined)}
             className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-2"
           >
             {isSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
@@ -545,13 +596,13 @@ function NewProviderModal({
   onClose, onCreate, isPending,
 }: {
   onClose: () => void;
-  onCreate: (input: { key: string; name: string; description?: string; kind: "shapefile_upload"; layer_type: string; default_color: string; status: "ativo"; data_source_key: string }) => void;
+  onCreate: (input: { key: string; name: string; description?: string; kind: "shapefile_upload"; layer_type: string; layer_kind: string; default_color: string; status: "ativo"; data_source_key: string }) => void;
   isPending: boolean;
 }) {
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
-  const [layerType, setLayerType] = useState("car");
+  const [layerKind, setLayerKind] = useState("car");
   const [color, setColor] = useState("#5fbb6f");
 
   return (
@@ -576,14 +627,9 @@ function NewProviderModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">Tipo de camada</label>
-              <select value={layerType} onChange={(e) => setLayerType(e.target.value)} className="mt-1 w-full h-9 rounded-md border border-input bg-input/40 px-3 text-sm">
-                <option value="car">CAR</option>
-                <option value="sigef">SIGEF</option>
-                <option value="embargo">Embargo</option>
-                <option value="desmatamento">Desmatamento</option>
-                <option value="uso_solo">Uso do Solo</option>
-                <option value="outros">Outros</option>
+              <label htmlFor="new-provider-kind" className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">Tipo de camada</label>
+              <select id="new-provider-kind" value={layerKind} onChange={(e) => setLayerKind(e.target.value)} className="mt-1 w-full h-9 rounded-md border border-input bg-input/40 px-3 text-sm">
+                {Object.entries(KIND_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </select>
             </div>
             <div>
@@ -598,7 +644,7 @@ function NewProviderModal({
             disabled={!name || !key || isPending}
             onClick={() => onCreate({
               key, name, description, kind: "shapefile_upload",
-              layer_type: layerType, default_color: color, status: "ativo",
+              layer_type: layerTypeForKind(layerKind), layer_kind: layerKind, default_color: color, status: "ativo",
               data_source_key: key,
             })}
             className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-2"
@@ -610,4 +656,16 @@ function NewProviderModal({
       </div>
     </div>
   );
+}
+
+// layer_type (enum antigo) correspondente ao kind escolhido
+function layerTypeForKind(kind: string): string {
+  switch (kind) {
+    case "car": return "car";
+    case "sigef": case "snci": return "sigef";
+    case "embargo": case "auto_infracao": return "embargo";
+    case "desmatamento": case "alerta_desmatamento": case "supressao": return "desmatamento";
+    case "uso_solo": return "uso_solo";
+    default: return "outros";
+  }
 }

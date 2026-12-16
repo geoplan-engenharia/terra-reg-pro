@@ -33,6 +33,7 @@ import { Route as AdminIntegracoesRouteImport } from './routes/admin.integracoes
 import { Route as AdminOrganizacoesRouteImport } from './routes/admin.organizacoes'
 import { Route as AdminPlanosRouteImport } from './routes/admin.planos'
 import { Route as AdminUsuariosRouteImport } from './routes/admin.usuarios'
+import { Route as ApiPublicIngestRemoteRouteImport } from './routes/api/public/ingest-remote'
 import { Route as ApiPublicPregenerateTilesRouteImport } from './routes/api/public/pregenerate-tiles'
 import { Route as ApiPublicVectorTileRouteImport } from './routes/api/public/vector-tile'
 
@@ -156,6 +157,11 @@ const AdminUsuariosRoute = AdminUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApiPublicIngestRemoteRoute = ApiPublicIngestRemoteRouteImport.update({
+  id: '/api/public/ingest-remote',
+  path: '/api/public/ingest-remote',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPregenerateTilesRoute =
   ApiPublicPregenerateTilesRouteImport.update({
     id: '/api/public/pregenerate-tiles',
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/admin/planos': typeof AdminPlanosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin/': typeof AdminIndexRoute
+  '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/admin/planos': typeof AdminPlanosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin': typeof AdminIndexRoute
+  '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
@@ -249,6 +257,7 @@ export interface FileRoutesById {
   '/admin/planos': typeof AdminPlanosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin/': typeof AdminIndexRoute
+  '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
@@ -279,6 +288,7 @@ export interface FileRouteTypes {
     | '/admin/planos'
     | '/admin/usuarios'
     | '/admin/'
+    | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
     | '/api/public/vector-tile'
   fileRoutesByTo: FileRoutesByTo
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/admin/planos'
     | '/admin/usuarios'
     | '/admin'
+    | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
     | '/api/public/vector-tile'
   id:
@@ -334,6 +345,7 @@ export interface FileRouteTypes {
     | '/admin/planos'
     | '/admin/usuarios'
     | '/admin/'
+    | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
     | '/api/public/vector-tile'
   fileRoutesById: FileRoutesById
@@ -355,6 +367,7 @@ export interface RootRouteChildren {
   RegrasDiagnosticoRoute: typeof RegrasDiagnosticoRoute
   SignupRoute: typeof SignupRoute
   AcceptInviteTokenRoute: typeof AcceptInviteTokenRoute
+  ApiPublicIngestRemoteRoute: typeof ApiPublicIngestRemoteRoute
   ApiPublicPregenerateTilesRoute: typeof ApiPublicPregenerateTilesRoute
   ApiPublicVectorTileRoute: typeof ApiPublicVectorTileRoute
 }
@@ -529,6 +542,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsuariosRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/public/ingest-remote': {
+      id: '/api/public/ingest-remote'
+      path: '/api/public/ingest-remote'
+      fullPath: '/api/public/ingest-remote'
+      preLoaderRoute: typeof ApiPublicIngestRemoteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/pregenerate-tiles': {
       id: '/api/public/pregenerate-tiles'
       path: '/api/public/pregenerate-tiles'
@@ -587,6 +607,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegrasDiagnosticoRoute: RegrasDiagnosticoRoute,
   SignupRoute: SignupRoute,
   AcceptInviteTokenRoute: AcceptInviteTokenRoute,
+  ApiPublicIngestRemoteRoute: ApiPublicIngestRemoteRoute,
   ApiPublicPregenerateTilesRoute: ApiPublicPregenerateTilesRoute,
   ApiPublicVectorTileRoute: ApiPublicVectorTileRoute,
 }
