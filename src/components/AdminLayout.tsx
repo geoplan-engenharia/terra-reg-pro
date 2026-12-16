@@ -15,7 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { GeoTerraMark } from "./AppSidebar";
+import { GeoTerraMark, FontLinks } from "./AppSidebar";
 
 const items: ReadonlyArray<{ to: string; icon: typeof LayoutDashboard; label: string; exact?: boolean }> = [
   { to: "/admin", icon: LayoutDashboard, label: "Dashboard", exact: true },
@@ -68,6 +68,7 @@ export function AdminLayout({ title, subtitle, children }: { title: string; subt
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+      <FontLinks />
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
         <div className="flex h-16 items-center gap-2.5 px-5 border-b border-sidebar-border">
           <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-sidebar-accent text-sidebar-primary">

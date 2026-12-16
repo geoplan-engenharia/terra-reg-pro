@@ -19,6 +19,16 @@ import { useAuth } from "@/lib/auth";
 import { useUnifiedAlerts } from "@/lib/queries";
 
 /* ------------------------------------------------------------------ */
+/* Fontes da identidade (React 19 eleva e deduplica o <link> no <head>) */
+/* ------------------------------------------------------------------ */
+const FONTS_HREF =
+  "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&family=IBM+Plex+Mono:wght@400;500&display=swap";
+
+export function FontLinks() {
+  return <link rel="stylesheet" href={FONTS_HREF} precedence="default" />;
+}
+
+/* ------------------------------------------------------------------ */
 /* Identidade: marca e curvas de nível (reutilizadas por outras telas) */
 /* ------------------------------------------------------------------ */
 
@@ -267,6 +277,7 @@ function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
 export function AppSidebar() {
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
+      <FontLinks />
       <div className="flex h-16 items-center px-5 border-b border-sidebar-border">
         <Link to="/" aria-label="GeoTerra — visão geral" className="rounded-md">
           <GeoTerraLogo tone="sidebar" />
