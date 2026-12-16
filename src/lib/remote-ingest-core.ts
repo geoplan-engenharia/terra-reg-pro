@@ -10,6 +10,32 @@ export const UF_IBGE: Record<string, number> = {
 };
 export const UF_SIGLAS = Object.keys(UF_IBGE).sort();
 
+// Rótulos em português dos tipos de camada (data_layers.kind)
+export const KIND_LABELS: Record<string, string> = {
+  car: "CAR",
+  sigef: "SIGEF",
+  snci: "SNCI",
+  embargo: "Embargo",
+  auto_infracao: "Auto de infração",
+  desmatamento: "Desmatamento",
+  alerta_desmatamento: "Alerta de desmatamento",
+  uc: "Unidade de conservação",
+  terra_indigena: "Terra indígena",
+  quilombola: "Quilombola",
+  assentamento: "Assentamento",
+  outorga: "Outorga de água",
+  credito_rural: "Crédito rural",
+  supressao: "Supressão de vegetação",
+  manejo: "Plano de manejo",
+  uso_solo: "Uso do solo",
+  outros: "Outros",
+};
+
+export function isRemoteProvider(p: { config?: Record<string, unknown> | null }): boolean {
+  const proto = p.config?.protocol;
+  return proto === "wfs" || proto === "arcgis";
+}
+
 export type RemoteProtocol = "wfs" | "arcgis";
 export type UfFilterFormat = "ibge" | "sigla" | "car_prefix";
 
