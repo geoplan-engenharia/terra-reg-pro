@@ -36,6 +36,20 @@
       "when": 1793888737277,
       "tag": "0004_tiles_zoom8_pregen_security",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797459515141,
+      "tag": "0005_security_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797459515142,
+      "tag": "0006_property_intelligence",
+      "breakpoints": true
     }
   ]
 }
