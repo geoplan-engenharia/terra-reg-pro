@@ -26,19 +26,19 @@ export function PlanLimitNotice({ resource }: { resource: Resource }) {
   if (used < max) return null;
 
   return (
-    <div className="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+    <div role="status" className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 p-3 text-[12.5px] text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="flex-1">
         <div className="font-medium">
           Você atingiu o limite de {label.name} do plano atual ({used}/{max}).
         </div>
-        <div className="mt-0.5 text-warning/90">
+        <div className="mt-0.5 text-muted-foreground">
           Por enquanto a ação continua liberada, mas considere fazer upgrade.
         </div>
       </div>
       <Link
         to="/precos"
-        className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-background/40 px-2 py-1 text-[11px] font-medium text-warning hover:bg-background/60"
+        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground hover:bg-accent"
       >
         Ver planos <ArrowUpRight className="h-3 w-3" />
       </Link>

@@ -1,84 +1,186 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppLayout } from "@/components/AppLayout";
 import { useProperties, useToggleMonitor } from "@/lib/queries";
 import { useAuth } from "@/lib/auth";
-import { Eye, EyeOff, Bell, MapPin, Loader2 } from "lucide-react";
+import { MapPin, Loader2, Map as MapIcon, Satellite, ShieldAlert, FileCheck2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useState } from "react";
 
 export const Route = createFileRoute("/monitoramento")({
   head: () => ({ meta: [{ title: "Monitoramento — GeoTerra" }] }),
   component: Monitoramento,
 });
 
+type Filtro = "todos" | "ativos" | "pausados";
+
+const CAR_LABEL: Record<string, string> = {
+  ativo: "Ativo",
+  pendente: "Pendente",
+  cancelado: "Cancelado",
+  suspenso: "Suspenso",
+  nao_cadastrado: "Sem CAR",
+};
+
 function Monitoramento() {
   const { data: items = [], isLoading } = useProperties();
   const toggle = useToggleMonitor();
   const { canEditProperties } = useAuth();
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   const handle = async (id: string, monitorado: boolean) => {
-    try { await toggle.mutateAsync({ id, monitorado }); toast.success(monitorado ? "Monitoramento ativo" : "Monitoramento pausado"); }
-    catch (e) { toast.error((e as Error).message); }
+    setPendingId(id);
+    try {
+      await toggle.mutateAsync({ id, monitorado });
+      toast.success(monitorado ? "Monitoramento ativo" : "Monitoramento pausado");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPendingId(null);
+    }
   };
 
+  const ativos = items.filter((i) => i.monitorado).length;
+  const visiveis = items.filter((i) => (filtro === "ativos" ? i.monitorado : filtro === "pausados" ? !i.monitorado : true));
+
   return (
-    <AppLayout title="Monitoramento de Imóveis" subtitle="Verificação contínua de mudanças relevantes">
-      <div className="p-6 space-y-4">
-        <div className="rounded-xl border border-border bg-gradient-surface p-5">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-md bg-primary/15 text-primary grid place-items-center"><Bell className="h-5 w-5" /></div>
-            <div>
-              <h3 className="text-sm font-semibold">Verificação automática</h3>
-              <p className="text-xs text-muted-foreground">Acompanha alterações no CAR, novos alertas de desmatamento e interseções com áreas embargadas.</p>
+    <AppLayout title="Monitoramento" subtitle="Imóveis verificados continuamente">
+      <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
+        {/* O que é verificado */}
+        <section aria-label="O que o monitoramento verifica" className="grid gap-px overflow-hidden rounded-xl border border-border bg-border shadow-card sm:grid-cols-3">
+          {[
+            { Icon: Satellite, t: "Desmatamento", d: "Novos alertas PRODES e DETER dentro do perímetro." },
+            { Icon: ShieldAlert, t: "Embargos e cadastro", d: "Novas áreas embargadas e mudanças na situação do CAR." },
+            { Icon: FileCheck2, t: "Licenças", d: "Avisos a 180, 90 e 30 dias do vencimento." },
+          ].map(({ Icon, t, d }) => (
+            <div key={t} className="flex items-start gap-3 bg-card px-5 py-4">
+              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <div>
+                <div className="text-[13.5px] font-semibold">{t}</div>
+                <div className="text-[12.5px] text-muted-foreground">{d}</div>
+              </div>
             </div>
+          ))}
+        </section>
+
+        {/* Barra de controle */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13.5px] text-muted-foreground">
+            <span className="num font-semibold text-foreground">{ativos}</span> de{" "}
+            <span className="num font-semibold text-foreground">{items.length}</span> imóveis com monitoramento ativo
+          </p>
+          <div role="group" aria-label="Filtrar imóveis" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+            {(
+              [
+                ["todos", "Todos", items.length],
+                ["ativos", "Ativos", ativos],
+                ["pausados", "Pausados", items.length - ativos],
+              ] as const
+            ).map(([k, label, n]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={filtro === k}
+                onClick={() => setFiltro(k)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors",
+                  filtro === k ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+                <span className="num text-[12px] text-muted-foreground">{n}</span>
+              </button>
+            ))}
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="text-center py-12 text-sm text-muted-foreground">Carregando…</div>
-        ) : items.length === 0 ? (
-          <div className="text-center py-12 border border-dashed border-border rounded-xl text-sm text-muted-foreground">
-            Nenhum imóvel cadastrado.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((im) => (
-              <div key={im.id} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-sm font-semibold">{im.name}</div>
-                    <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1 mt-0.5">
-                      <MapPin className="h-3 w-3" /> {im.municipio}/{im.uf}
-                    </div>
-                  </div>
-                  {im.monitorado ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/10 text-success text-[10px] px-2 py-0.5"><Eye className="h-3 w-3" /> Ativo</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/30 text-muted-foreground text-[10px] px-2 py-0.5"><EyeOff className="h-3 w-3" /> Pausado</span>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="rounded-md border border-border bg-background/40 p-2">
-                    <div className="text-muted-foreground">Área</div>
-                    <div className="font-mono mt-0.5">{(im.area_ha ?? 0).toLocaleString("pt-BR")} ha</div>
-                  </div>
-                  <div className="rounded-md border border-border bg-background/40 p-2">
-                    <div className="text-muted-foreground">CAR</div>
-                    <div className="mt-0.5 capitalize">{im.car_status}</div>
-                  </div>
-                </div>
-                <button disabled={!canEditProperties || toggle.isPending}
-                  onClick={() => handle(im.id, !im.monitorado)}
-                  className={cn(
-                    "h-9 rounded-md text-xs font-medium transition inline-flex items-center justify-center gap-2 disabled:opacity-60",
-                    im.monitorado ? "border border-border bg-card hover:bg-accent/10" : "bg-primary text-primary-foreground hover:opacity-90"
-                  )}>
-                  {toggle.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {im.monitorado ? "Pausar monitoramento" : "Ativar monitoramento"}
-                </button>
+        <section aria-label="Imóveis" className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+          {isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-16 text-[13.5px] text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Carregando imóveis…
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+              <MapIcon className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+              <div>
+                <p className="text-[14.5px] font-medium">Nenhum imóvel na carteira</p>
+                <p className="mx-auto mt-1 max-w-sm text-[13.5px] text-muted-foreground">
+                  Localize um imóvel no mapa e salve na carteira. Depois é só ligar o monitoramento aqui.
+                </p>
               </div>
-            ))}
-          </div>
+              <Link to="/mapa" className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground">
+                <MapIcon className="h-4 w-4" /> Abrir o mapa
+              </Link>
+            </div>
+          ) : visiveis.length === 0 ? (
+            <p className="px-6 py-14 text-center text-[13.5px] text-muted-foreground">
+              {filtro === "ativos" ? "Nenhum imóvel com monitoramento ativo." : "Todos os imóveis estão com monitoramento ativo."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {visiveis.map((im) => {
+                const busy = pendingId === im.id;
+                return (
+                  <li key={im.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5">
+                    <div className="min-w-[200px] flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn("h-2 w-2 shrink-0 rotate-45", im.monitorado ? "bg-success" : "bg-muted-foreground/40")}
+                        />
+                        <span className="truncate text-[14px] font-semibold">{im.name}</span>
+                      </div>
+                      <div className="mt-0.5 inline-flex items-center gap-1 pl-4 text-[12.5px] text-muted-foreground">
+                        <MapPin className="h-3 w-3" aria-hidden="true" />
+                        {im.municipio ?? "—"}
+                        {im.uf ? `/${im.uf}` : ""}
+                      </div>
+                    </div>
+                    <dl className="grid grid-cols-[5.5rem_5.5rem] gap-x-6 text-[12.5px] md:grid-cols-[6rem_6rem_7rem]">
+                      <div>
+                        <dt className="text-muted-foreground">Área</dt>
+                        <dd className="num font-medium">{(im.area_ha ?? 0).toLocaleString("pt-BR")} ha</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">CAR</dt>
+                        <dd className="font-medium">{CAR_LABEL[im.car_status] ?? im.car_status}</dd>
+                      </div>
+                      <div className="hidden md:block">
+                        <dt className="text-muted-foreground">Última consulta</dt>
+                        <dd className="num font-medium">
+                          {im.last_consultation_at ? new Date(im.last_consultation_at).toLocaleDateString("pt-BR") : "—"}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="flex w-full items-center justify-between gap-3 sm:w-[11rem] sm:justify-end">
+                      <span className={cn("text-[12.5px] font-medium", im.monitorado ? "text-success" : "text-muted-foreground")}>
+                        {im.monitorado ? "Ativo" : "Pausado"}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canEditProperties || toggle.isPending}
+                        onClick={() => handle(im.id, !im.monitorado)}
+                        className={cn(
+                          "inline-flex h-8 min-w-[92px] items-center justify-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold transition disabled:opacity-60",
+                          im.monitorado
+                            ? "border border-border bg-card hover:bg-accent"
+                            : "bg-primary text-primary-foreground hover:brightness-110",
+                        )}
+                        aria-label={`${im.monitorado ? "Pausar" : "Ativar"} monitoramento de ${im.name}`}
+                      >
+                        {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+                        {im.monitorado ? "Pausar" : "Ativar"}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        {!canEditProperties && items.length > 0 && (
+          <p className="text-[12.5px] text-muted-foreground">Seu perfil pode ver o monitoramento, mas só administradores e técnicos podem ativar ou pausar.</p>
         )}
       </div>
     </AppLayout>

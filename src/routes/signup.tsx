@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Leaf, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { GeoTerraLogo, TopoContours, FontLinks } from "@/components/AppSidebar";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/signup")({
@@ -41,65 +42,65 @@ function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 bg-background">
-      <div className="hidden lg:flex relative overflow-hidden bg-gradient-surface border-r border-border">
-        <div className="absolute inset-0 bg-gradient-primary opacity-10 blur-3xl" />
-        <div className="relative z-10 p-12 flex flex-col justify-between">
-          <div className="flex items-center gap-2">
-            <div className="h-10 w-10 rounded-md bg-gradient-primary grid place-items-center shadow-glow"><Leaf className="h-5 w-5 text-primary-foreground" /></div>
-            <div>
-              <div className="text-base font-semibold">GeoTerra</div>
-              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Inteligência Territorial</div>
-            </div>
-          </div>
-          <div>
-            <h2 className="text-3xl font-semibold tracking-tight">Crie seu escritório.</h2>
-            <p className="mt-3 text-sm text-muted-foreground max-w-md">Cadastre clientes, imóveis, monitore licenças e gere diagnósticos automatizados.</p>
+    <div className="min-h-screen grid lg:grid-cols-[1fr_1.1fr] bg-background">
+      <FontLinks />
+      <aside className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex">
+        <TopoContours className="pointer-events-none absolute inset-0 h-full w-full text-sidebar-primary/30" rings={16} seed={3.2} cx={60} cy={62} spread={6.5} />
+        <div className="relative z-10 flex w-full flex-col justify-between p-12">
+          <Link to="/landing" aria-label="GeoTerra — início" className="self-start rounded-md focus-visible:outline-sidebar-ring">
+            <GeoTerraLogo tone="sidebar" />
+          </Link>
+          <div className="max-w-md">
+            <h2 className="font-display-wide text-[34px] font-semibold leading-[1.08]">Monte a carteira do seu escritório.</h2>
+            <p className="mt-4 text-[15.5px] leading-relaxed text-sidebar-muted">Cadastre clientes e imóveis, ligue o monitoramento e receba alertas de embargos, desmatamento e vencimento de licenças.</p>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div className="flex items-center justify-center p-6">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+      <main className="flex flex-col items-center justify-center p-6 sm:p-10">
+        <Link to="/landing" aria-label="GeoTerra — início" className="mb-10 block w-full max-w-sm rounded-md lg:hidden">
+          <GeoTerraLogo />
+        </Link>
+        <form onSubmit={submit} className="w-full max-w-sm space-y-6">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{invite ? "Aceitar convite" : "Criar conta"}</h1>
-            <p className="text-sm text-muted-foreground mt-1">
+            <h1 className="font-display text-[28px] font-semibold leading-tight">{invite ? "Aceitar convite" : "Criar conta"}</h1>
+            <p className="mt-1.5 text-[15px] text-muted-foreground">
               {invite ? "Você foi convidado para um escritório." : "Você se torna admin do novo escritório."}
             </p>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
-              <label className="text-xs font-medium">Nome completo</label>
-              <input required value={fullName} onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+              <label htmlFor="campo-nome-completo" className="text-[13px] font-medium">Nome completo</label>
+              <input id="campo-nome-completo" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-lg border border-input bg-card px-3 text-[15px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20" />
             </div>
             {!invite && (
               <div>
-                <label className="text-xs font-medium">Nome do escritório</label>
-                <input required value={orgName} onChange={(e) => setOrgName(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                <label htmlFor="campo-nome-do-escritorio" className="text-[13px] font-medium">Nome do escritório</label>
+                <input id="campo-nome-do-escritorio" autoComplete="organization" required value={orgName} onChange={(e) => setOrgName(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-input bg-card px-3 text-[15px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20" />
               </div>
             )}
             <div>
-              <label className="text-xs font-medium">E-mail</label>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+              <label htmlFor="campo-e-mail" className="text-[13px] font-medium">E-mail</label>
+              <input id="campo-e-mail" autoComplete="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-lg border border-input bg-card px-3 text-[15px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20" />
             </div>
             <div>
-              <label className="text-xs font-medium">Senha</label>
-              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+              <label htmlFor="campo-senha" className="text-[13px] font-medium">Senha</label>
+              <input id="campo-senha" autoComplete="new-password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-lg border border-input bg-card px-3 text-[15px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20" />
             </div>
           </div>
           <button type="submit" disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground h-10 text-sm font-medium hover:opacity-90 transition disabled:opacity-60">
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground h-11 text-[15px] font-semibold transition hover:brightness-110 disabled:opacity-60">
             {loading && <Loader2 className="h-4 w-4 animate-spin" />} Criar conta
           </button>
-          <p className="text-xs text-muted-foreground text-center">
-            Já tem conta? <Link to="/login" className="text-primary hover:underline">Entrar</Link>
+          <p className="text-center text-[14px] text-muted-foreground">
+            Já tem conta? <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">Entrar</Link>
           </p>
         </form>
-      </div>
+      </main>
     </div>
   );
 }

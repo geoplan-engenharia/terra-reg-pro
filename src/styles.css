@@ -4,11 +4,39 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 
+/*
+ * GeoTerra — direção visual "Carta de campo"
+ * ------------------------------------------------------------------
+ * Referência: a planta topográfica e a carta do levantamento. Papel
+ * frio levemente esverdeado (não creme), tinta verde-grafite, verde
+ * "mata" profundo como cor de ação e ocre de curva de nível só em
+ * ilustrações. A moldura do app (sidebar) é verde-mata escuro nos
+ * dois temas, como a margem de uma carta.
+ *
+ * Tipografia: Archivo (variável). Texto em largura normal; títulos e
+ * números-chave em Archivo expandida (wdth 118–125), como rótulos de
+ * região em mapa (.font-display). IBM Plex Mono só para códigos e
+ * coordenadas (CAR, matrícula, CCIR, lat/long) — nunca para rótulos.
+ *
+ * As fontes vêm do Google Fonts via <FontLinks /> (AppSidebar.tsx):
+ * o transformer lightningcss do Vite não aceita @import remoto aqui.
+ * Fallback: Inter (já carregada no __root) e fontes do sistema.
+ *
+ * Escala (≈1,25): 12 · 13 · 14 · 16 · 20 · 25 · 31 · 39 · 49 · 61 px.
+ * Raios por hierarquia: controles 6px, painéis 10px, molduras 14px,
+ * pílula só para status. Sombras discretas, tingidas de verde.
+ * Marcador recorrente: o "marco" — quadradinho de vértice SIGEF —
+ * indica item ativo e pontos da parcela.
+ * Contraste: texto de status (success/warning/destructive/info)
+ * calibrado para AA sobre card e fundo em ambos os temas.
+ */
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -34,8 +62,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ocre: var(--ocre);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -43,103 +73,111 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
 }
 
-/*
- * GeoTerra — Plataforma de Inteligência Territorial
- * Tema escuro técnico com verde-floresta como cor primária.
- */
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.2 0 0);
+  /* Papel de carta / tinta */
+  --background: oklch(0.972 0.006 155);
+  --foreground: oklch(0.23 0.022 165);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0 0);
+  --card-foreground: oklch(0.23 0.022 165);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary: oklch(0.55 0.15 150);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0 0);
-  --secondary-foreground: oklch(0.25 0 0);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.95 0 0);
-  --accent-foreground: oklch(0.25 0 0);
-  --destructive: oklch(0.58 0.21 27);
+  --popover-foreground: oklch(0.23 0.022 165);
+  /* Mata */
+  --primary: oklch(0.43 0.078 163);
+  --primary-foreground: oklch(0.985 0.005 155);
+  --secondary: oklch(0.945 0.01 155);
+  --secondary-foreground: oklch(0.28 0.025 165);
+  --muted: oklch(0.948 0.008 155);
+  --muted-foreground: oklch(0.47 0.018 165);
+  --accent: oklch(0.935 0.018 160);
+  --accent-foreground: oklch(0.25 0.03 165);
+  /* Status (AA como texto sobre card/fundo) */
+  --destructive: oklch(0.52 0.18 28);
   --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.55 0.15 150);
+  --success: oklch(0.5 0.12 150);
   --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.75 0.16 75);
-  --warning-foreground: oklch(0.25 0.05 75);
-  --info: oklch(0.58 0.15 240);
+  --warning: oklch(0.56 0.12 62);
+  --warning-foreground: oklch(0.99 0 0);
+  --info: oklch(0.5 0.12 245);
   --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.92 0 0);
-  --input: oklch(0.92 0 0);
-  --ring: oklch(0.55 0.15 150);
-  --chart-1: oklch(0.55 0.15 150);
-  --chart-2: oklch(0.6 0.13 195);
-  --chart-3: oklch(0.75 0.16 75);
-  --chart-4: oklch(0.58 0.21 27);
-  --chart-5: oklch(0.58 0.15 240);
-  --sidebar: oklch(0.97 0 0);
-  --sidebar-foreground: oklch(0.35 0 0);
-  --sidebar-primary: oklch(0.55 0.15 150);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.93 0 0);
-  --sidebar-accent-foreground: oklch(0.2 0 0);
-  --sidebar-border: oklch(0.92 0 0);
-  --sidebar-ring: oklch(0.55 0.15 150);
-  --gradient-primary: linear-gradient(135deg, oklch(0.6 0.15 150), oklch(0.62 0.13 190));
-  --gradient-surface: linear-gradient(180deg, oklch(1 0 0), oklch(0.975 0 0));
-  --shadow-glow: 0 8px 30px -10px oklch(0.55 0.15 150 / 0.3);
-  --shadow-panel: 0 8px 28px -10px oklch(0 0 0 / 0.15);
+  --ocre: oklch(0.7 0.11 78);
+  --border: oklch(0.905 0.01 155);
+  --input: oklch(0.88 0.012 155);
+  --ring: oklch(0.5 0.1 163);
+  --chart-1: oklch(0.43 0.078 163);
+  --chart-2: oklch(0.6 0.09 200);
+  --chart-3: oklch(0.7 0.11 78);
+  --chart-4: oklch(0.52 0.18 28);
+  --chart-5: oklch(0.5 0.12 245);
+  /* Moldura (sidebar) — verde-mata escuro */
+  --sidebar: oklch(0.255 0.032 166);
+  --sidebar-foreground: oklch(0.93 0.012 155);
+  --sidebar-muted: oklch(0.74 0.025 160);
+  --sidebar-primary: oklch(0.8 0.1 160);
+  --sidebar-primary-foreground: oklch(0.22 0.03 166);
+  --sidebar-accent: oklch(0.32 0.035 166);
+  --sidebar-accent-foreground: oklch(0.98 0.005 155);
+  --sidebar-border: oklch(0.33 0.03 166);
+  --sidebar-ring: oklch(0.8 0.1 160);
+  /* Compatibilidade: utilitários usados por outros componentes */
+  --gradient-primary: linear-gradient(140deg, oklch(0.46 0.08 163), oklch(0.38 0.07 175));
+  --gradient-surface: linear-gradient(180deg, oklch(1 0 0), oklch(0.982 0.005 155));
+  --shadow-glow: 0 6px 18px -8px oklch(0.43 0.078 163 / 0.45);
+  --shadow-panel: 0 12px 32px -12px oklch(0.25 0.03 165 / 0.22), 0 2px 6px -2px oklch(0.25 0.03 165 / 0.08);
+  --shadow-card: 0 1px 0 oklch(0.25 0.03 165 / 0.03), 0 1px 3px oklch(0.25 0.03 165 / 0.06);
 }
 
 .dark {
-  --background: oklch(0.17 0 0);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.21 0 0);
-  --card-foreground: oklch(0.96 0 0);
-  --popover: oklch(0.21 0 0);
-  --popover-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.72 0.17 148);
-  --primary-foreground: oklch(0.15 0 0);
-  --secondary: oklch(0.27 0 0);
-  --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.25 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.28 0 0);
-  --accent-foreground: oklch(0.96 0 0);
-  --destructive: oklch(0.58 0.21 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.72 0.17 148);
-  --success-foreground: oklch(0.15 0 0);
-  --warning: oklch(0.75 0.16 75);
-  --warning-foreground: oklch(0.15 0 0);
-  --info: oklch(0.58 0.15 240);
-  --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.3 0 0);
-  --input: oklch(0.3 0 0);
-  --ring: oklch(0.72 0.17 148);
-  --chart-1: oklch(0.72 0.17 148);
-  --chart-2: oklch(0.6 0.13 195);
-  --chart-3: oklch(0.75 0.16 75);
-  --chart-4: oklch(0.58 0.21 27);
-  --chart-5: oklch(0.58 0.15 240);
-  --sidebar: oklch(0.145 0 0);
-  --sidebar-foreground: oklch(0.85 0 0);
-  --sidebar-primary: oklch(0.72 0.17 148);
-  --sidebar-primary-foreground: oklch(0.15 0 0);
-  --sidebar-accent: oklch(0.25 0 0);
-  --sidebar-accent-foreground: oklch(0.96 0 0);
-  --sidebar-border: oklch(0.27 0 0);
-  --sidebar-ring: oklch(0.72 0.17 148);
-  --gradient-primary: linear-gradient(135deg, oklch(0.72 0.17 148), oklch(0.62 0.15 195));
-  --gradient-surface: linear-gradient(180deg, oklch(0.22 0 0), oklch(0.18 0 0));
-  --shadow-glow: 0 0 40px -8px oklch(0.72 0.17 148 / 0.3);
-  --shadow-panel: 0 8px 32px -8px oklch(0 0 0 / 0.5);
+  --background: oklch(0.175 0.012 168);
+  --foreground: oklch(0.945 0.008 155);
+  --card: oklch(0.212 0.014 168);
+  --card-foreground: oklch(0.945 0.008 155);
+  --popover: oklch(0.225 0.015 168);
+  --popover-foreground: oklch(0.945 0.008 155);
+  --primary: oklch(0.79 0.105 160);
+  --primary-foreground: oklch(0.2 0.03 168);
+  --secondary: oklch(0.26 0.016 168);
+  --secondary-foreground: oklch(0.94 0.008 155);
+  --muted: oklch(0.25 0.014 168);
+  --muted-foreground: oklch(0.73 0.016 160);
+  --accent: oklch(0.27 0.02 166);
+  --accent-foreground: oklch(0.95 0.008 155);
+  --destructive: oklch(0.7 0.16 25);
+  --destructive-foreground: oklch(0.18 0.02 25);
+  --success: oklch(0.77 0.13 150);
+  --success-foreground: oklch(0.18 0.03 150);
+  --warning: oklch(0.8 0.12 75);
+  --warning-foreground: oklch(0.2 0.03 75);
+  --info: oklch(0.76 0.1 240);
+  --info-foreground: oklch(0.18 0.03 240);
+  --ocre: oklch(0.76 0.1 80);
+  --border: oklch(0.295 0.016 168);
+  --input: oklch(0.33 0.018 168);
+  --ring: oklch(0.79 0.105 160);
+  --chart-1: oklch(0.79 0.105 160);
+  --chart-2: oklch(0.72 0.09 205);
+  --chart-3: oklch(0.76 0.1 80);
+  --chart-4: oklch(0.7 0.16 25);
+  --chart-5: oklch(0.76 0.1 240);
+  --sidebar: oklch(0.145 0.012 168);
+  --sidebar-foreground: oklch(0.92 0.01 155);
+  --sidebar-muted: oklch(0.7 0.018 160);
+  --sidebar-primary: oklch(0.79 0.105 160);
+  --sidebar-primary-foreground: oklch(0.2 0.03 168);
+  --sidebar-accent: oklch(0.23 0.018 168);
+  --sidebar-accent-foreground: oklch(0.97 0.006 155);
+  --sidebar-border: oklch(0.25 0.014 168);
+  --sidebar-ring: oklch(0.79 0.105 160);
+  --gradient-primary: linear-gradient(140deg, oklch(0.74 0.1 160), oklch(0.66 0.09 180));
+  --gradient-surface: linear-gradient(180deg, oklch(0.225 0.015 168), oklch(0.2 0.013 168));
+  --shadow-glow: 0 6px 22px -10px oklch(0.79 0.105 160 / 0.35);
+  --shadow-panel: 0 16px 40px -12px oklch(0 0 0 / 0.6), 0 2px 6px -2px oklch(0 0 0 / 0.4);
+  --shadow-card: 0 1px 0 oklch(1 0 0 / 0.02), 0 1px 3px oklch(0 0 0 / 0.3);
 }
 
 @layer base {
@@ -155,15 +193,46 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-variation-settings: "wdth" 100;
+    font-feature-settings: "kern", "liga";
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-primary) 22%, transparent);
+  }
+
+  /* Foco visível consistente para teclado */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 
   /* Scrollbar */
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: var(--color-background); }
-  ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 6px;
+    border: 2px solid var(--color-background);
+  }
   ::-webkit-scrollbar-thumb:hover { background: var(--color-muted-foreground); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer utilities {
@@ -171,10 +240,57 @@
   .bg-gradient-surface { background: var(--gradient-surface); }
   .shadow-glow { box-shadow: var(--shadow-glow); }
   .shadow-panel { box-shadow: var(--shadow-panel); }
+  .shadow-card { box-shadow: var(--shadow-card); }
   .text-gradient {
     background: var(--gradient-primary);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
+
+  /* Títulos e números-chave: Archivo expandida, como rótulo de carta */
+  .font-display {
+    font-family: var(--font-display);
+    font-variation-settings: "wdth" 118;
+    letter-spacing: -0.012em;
+  }
+  .font-display-wide {
+    font-family: var(--font-display);
+    font-variation-settings: "wdth" 125;
+    letter-spacing: -0.02em;
+  }
+  .font-condensed {
+    font-variation-settings: "wdth" 88;
+  }
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* Papel milimetrado discreto para áreas de destaque */
+  .bg-grid-carta {
+    background-image:
+      linear-gradient(to right, color-mix(in oklch, var(--color-foreground) 6%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklch, var(--color-foreground) 6%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  /* Traçado da parcela (landing) — anima uma vez ao carregar */
+  .trace-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: trace-draw 1.6s cubic-bezier(0.65, 0, 0.35, 1) 0.2s forwards;
+  }
+  .reveal-seq {
+    opacity: 0;
+    animation: reveal-seq 0.45s ease-out forwards;
+  }
+}
+
+@keyframes trace-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes reveal-seq {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
