@@ -90,13 +90,20 @@ export function useOrgMembers() {
 }
 
 export async function fetchInviteByToken(token: string) {
-  const { data, error } = await supabase
-    .from("org_invites")
-    .select("id, email, role, status, expires_at, organization_id, organizations(name)")
-    .eq("token", token)
-    .maybeSingle();
+  // Função do banco devolve só o necessário para a página do convite
+  // (a tabela de convites não é legível por quem ainda não entrou).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("get_invite_preview", { _token: token });
   if (error) throw error;
-  return data as
-    | (Omit<OrgInvite, "token" | "invited_by" | "created_at"> & { organizations: { name: string } | null })
-    | null;
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { email: string; role: AppRole; status: OrgInvite["status"]; expires_at: string; organization_name: string | null }
+    | undefined;
+  if (!row) return null;
+  return {
+    email: row.email,
+    role: row.role,
+    status: row.status,
+    expires_at: row.expires_at,
+    organizations: row.organization_name ? { name: row.organization_name } : null,
+  };
 }

@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { ReportModal } from "./ReportModal";
 import { EnvironmentalAnalysisModal } from "./EnvironmentalAnalysisModal";
 import { useSearchDocumental, type DocumentalSearchResult } from "@/lib/layer-queries";
+import { useMonitorState, useRunPropertyMonitoring, fmtMatricula } from "@/lib/intel";
+import { Radar, BadgeCheck, Users, ShieldAlert } from "lucide-react";
 
 const confiabilidadeMap: Record<Confiabilidade, { label: string; classes: string; dot: string }> = {
   alta: { label: "Alta", classes: "bg-success/15 text-success border-success/30", dot: "bg-success" },
@@ -53,7 +55,7 @@ const carStatusLabel: Record<string, { label: string; cls: string }> = {
   nao_cadastrado: { label: "Não cadastrado", cls: "border-muted bg-muted/30 text-muted-foreground" },
 };
 
-export function ImovelPanel({ propertyId, onClose, onEdit }: { propertyId: string; onClose: () => void; onEdit?: () => void }) {
+export function ImovelPanel({ propertyId, onClose, onEdit, onOpenFicha }: { propertyId: string; onClose: () => void; onEdit?: () => void; onOpenFicha?: () => void }) {
   const { canEditProperties } = useAuth();
   const { data: imovel, isLoading } = useProperty(propertyId);
   const { data: diagnostics = [] } = usePropertyDiagnostics(propertyId);
@@ -67,6 +69,8 @@ export function ImovelPanel({ propertyId, onClose, onEdit }: { propertyId: strin
   const [docResults, setDocResults] = useState<DocumentalSearchResult[] | null>(null);
   const docSearch = useSearchDocumental();
   const latestEnv = envHistory[0] ?? null;
+  const { data: monState } = useMonitorState(propertyId);
+  const runMon = useRunPropertyMonitoring();
 
   const sortedDiag = useMemo(() => {
     const order: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
@@ -141,6 +145,45 @@ export function ImovelPanel({ propertyId, onClose, onEdit }: { propertyId: strin
       </div>
 
       <div className="flex-1 overflow-auto">
+        <Section title="Inteligência do imóvel" icon={Radar}>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg border border-border bg-card/60 p-2.5">
+              <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-muted-foreground"><BadgeCheck className="h-3 w-3" />Matrícula</div>
+              <div className="mt-1 text-sm font-semibold truncate" title={imovel.matricula_number ?? ""}>
+                {imovel.matricula_number ? imovel.matricula_number.split(/,\s*/).map(fmtMatricula).join(", ") : "—"}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card/60 p-2.5">
+              <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-muted-foreground"><ShieldAlert className="h-3 w-3" />Restrições</div>
+              <div className={cn("mt-1 text-sm font-semibold", (monState?.summary?.restricoes ?? 0) > 0 && "text-destructive")}>{monState?.summary?.restricoes ?? "—"}</div>
+            </div>
+            <div className="rounded-lg border border-border bg-card/60 p-2.5">
+              <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-muted-foreground"><Users className="h-3 w-3" />Vizinhos</div>
+              <div className="mt-1 text-sm font-semibold">{monState?.summary?.confrontantes ?? "—"}</div>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {monState?.last_run_at ? `Última verificação: ${new Date(monState.last_run_at).toLocaleString("pt-BR")}` : "Ainda não verificado nas bases oficiais."}
+          </p>
+          <div className="mt-3 flex gap-2">
+            {onOpenFicha && (
+              <button onClick={onOpenFicha}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90">
+                <FileText className="h-3.5 w-3.5" /> Ficha completa
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                try { const n = await runMon.mutateAsync(imovel.id); toast.success(n ? `${n} alerta(s) novo(s) encontrado(s).` : "Verificação concluída. Nada novo."); }
+                catch (e) { toast.error((e as Error).message); }
+              }}
+              disabled={runMon.isPending}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 rounded-md border border-border text-xs font-medium hover:bg-accent/10 disabled:opacity-60">
+              {runMon.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Verificar agora
+            </button>
+          </div>
+        </Section>
+
         <Section title="Diagnóstico automático" icon={Activity}>
           {canEditProperties && (
             <div className="mb-3 flex justify-end">

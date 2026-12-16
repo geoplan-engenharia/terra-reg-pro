@@ -6,15 +6,18 @@ import { useProperties } from "@/lib/queries";
 import type { RuralProperty } from "@/lib/types";
 import { ImovelPanel } from "./ImovelPanel";
 import { PropertyForm } from "./PropertyForm";
-import { LayerFeaturePanel } from "./LayerFeaturePanel";
+import { FichaImovel, type FichaPreview } from "./FichaImovel";
+import { BuscaImovel } from "./BuscaImovel";
+import { MapStatusBar } from "./MapStatusBar";
 import { LayerControl } from "./LayerControl";
 import { PlaceSearch } from "./PlaceSearch";
 import { MapLegend } from "./MapLegend";
 import { useAuth } from "@/lib/auth";
-import { ChevronRight, Search, Loader2, Plus, Layers as LayersIcon } from "lucide-react";
+import { ChevronRight, ChevronDown, Search, Loader2, Plus, Layers as LayersIcon, Briefcase } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useGuardTrial } from "./TrialGuard";
-import { useDataLayers, type DataLayer, type DataLayerFeature } from "@/lib/layer-queries";
+import { useDataLayers, type DataLayer } from "@/lib/layer-queries";
+import { fetchFeatureDetails, type SearchHit } from "@/lib/intel";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { MapTools, type ToolMode } from "./MapTools";
@@ -87,9 +90,7 @@ const layerVersion = (l: DataLayer) => {
 const tileUrl = (l: DataLayer) =>
   `${window.location.origin}/api/public/vector-tile?z={z}&x={x}&y={y}&layer_id=${l.id}&v=${layerVersion(l)}`;
 
-// Só as colunas usadas pelo painel: evita trazer as 4 cópias da geometria.
-const FEATURE_COLUMNS =
-  "id,layer_id,data_source_key,external_id,geometry_geojson,properties_json,municipality,uf,area_ha,source_updated_at,created_at";
+type FichaState = { featureId?: string; propertyId?: string; preview: FichaPreview };
 
 export function MapaInterativo() {
   const { canEditProperties } = useAuth();
@@ -101,7 +102,10 @@ export function MapaInterativo() {
   const [busca, setBusca] = useState("");
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [editTarget, setEditTarget] = useState<RuralProperty | null>(null);
-  const [selectedFeature, setSelectedFeature] = useState<{ feature: DataLayerFeature; layer: DataLayer; loading?: boolean } | null>(null);
+  const [ficha, setFicha] = useState<FichaState | null>(null);
+  const [highlightIds, setHighlightIds] = useState<string[]>([]);
+  const [carteiraOpen, setCarteiraOpen] = useState(false);
+  const [initialQ, setInitialQ] = useState<string | undefined>(undefined);
   const clickSeq = useRef(0);
   const hoverHandlers = useRef<{ setPointer: () => void; clearPointer: () => void } | null>(null);
   const hoverBound = useRef<Set<string>>(new Set());
@@ -117,6 +121,14 @@ export function MapaInterativo() {
   const [mapObj, setMapObj] = useState<MLMap | null>(null);
   const toolModeRef = useRef<ToolMode>("none");
   const handleToolMode = useCallback((m: ToolMode) => { toolModeRef.current = m; }, []);
+
+  // Busca vinda do cabeçalho (/mapa?q=...)
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("q");
+      if (q) setInitialQ(q);
+    } catch { /* ignore */ }
+  }, []);
 
   // Load prefs after hydration
   useEffect(() => {
@@ -204,7 +216,7 @@ export function MapaInterativo() {
       if (props.length) {
         clickSeq.current++;
         setSelectedId(String(props[0].properties?.id));
-        setSelectedFeature(null);
+        setFicha(null);
         return;
       }
       const fillIds = stateRef.current.activeLayersList.map((l) => `dl-fill-${l.id}`).filter((id) => map.getLayer(id));
@@ -220,46 +232,22 @@ export function MapaInterativo() {
         toast.info("Aproxime o mapa para clicar em um imóvel individual.");
         return;
       }
-      // Abre o painel na hora com o que já veio no tile; o restante chega em seguida.
+      // A ficha abre na hora com o que veio no tile; o resto chega das bases.
       const tp = hit.properties ?? {};
-      const preview = {
-        id: featId,
-        layer_id: layer.id,
-        data_source_key: layer.data_source_key,
-        external_id: (tp.cod_imovel as string) || null,
-        geometry_geojson: null as unknown as GeoJSON.Geometry,
-        properties_json: {},
-        municipality: (tp.municipio as string) || null,
-        uf: null,
-        area_ha: typeof tp.area_ha === "number" ? tp.area_ha : null,
-        source_updated_at: null,
-        created_at: "",
-      } as DataLayerFeature;
-      const reqId = ++clickSeq.current;
-      setSelectedFeature({ feature: preview, layer, loading: true });
+      clickSeq.current++;
+      setHighlightIds([]);
       setSelectedId(null);
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sb = supabase as any;
-      let row: DataLayerFeature | undefined;
-      const direct = await sb.from("data_layer_features").select(FEATURE_COLUMNS).eq("id", featId).maybeSingle();
-      if (!direct.error && direct.data) row = direct.data as DataLayerFeature;
-      else {
-        // Fallback (ex.: super admin vendo camada oculta)
-        const { data, error } = await sb.rpc("get_feature_by_id", { _feature_id: featId });
-        if (error) console.error("[mapa] get_feature_by_id:", error);
-        row = (Array.isArray(data) ? data[0] : data) as DataLayerFeature | undefined;
-      }
-      if (reqId !== clickSeq.current) return; // usuário já clicou em outro
-      if (!row) {
-        if (direct.error) console.error("[mapa] feature query:", direct.error);
-        toast.error("Não foi possível carregar os dados completos deste imóvel.");
-        setSelectedFeature({ feature: preview, layer, loading: false });
-        return;
-      }
-      setSelectedFeature({ feature: row, layer, loading: false });
-      const b = row.geometry_geojson ? geomBounds(row.geometry_geojson) : null;
-      if (b) map.fitBounds(b, { padding: 80, maxZoom: 16, duration: 800 });
+      setFicha({
+        featureId: featId,
+        preview: {
+          title: (tp.nome as string) || null,
+          code: (tp.cod_imovel as string) || null,
+          municipio: (tp.municipio as string) || null,
+          area_ha: typeof tp.area_ha === "number" ? tp.area_ha : null,
+          kind: layer.kind ?? null,
+          layerName: layer.name,
+        },
+      });
     });
 
     // Cursor "mãozinha" por camada (não varre o mapa a cada movimento do mouse)
@@ -290,7 +278,7 @@ export function MapaInterativo() {
     const wanted = new Set(activeLayersList.map((l) => l.id));
     // remove stale
     for (const l of map.getStyle().layers ?? []) {
-      const m = /^dl-(?:fill|line|sel|pts)-(.+)$/.exec(l.id);
+      const m = /^dl-(?:fill|line|sel|hl|pts)-(.+)$/.exec(l.id);
       if (m && !wanted.has(m[1])) map.removeLayer(l.id);
     }
     for (const id of Object.keys(map.getStyle().sources ?? {})) {
@@ -319,6 +307,11 @@ export function MapaInterativo() {
           paint: { "line-color": l.color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.4, 14, 1.2] },
         }, before);
         map.addLayer({
+          id: `dl-hl-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
+          filter: ["in", ["get", "id"], ["literal", [""]]],
+          paint: { "line-color": "#facc15", "line-width": 2.5, "line-dasharray": [2, 1] },
+        }, before);
+        map.addLayer({
           id: `dl-sel-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
           filter: ["==", ["get", "id"], ""],
           paint: { "line-color": "#ffffff", "line-width": 3 },
@@ -337,15 +330,17 @@ export function MapaInterativo() {
     }
   }, [activeLayersList, styleVersion]);
 
-  // Selected feature highlight
+  // Destaque: feição da ficha (branco) e confrontantes (amarelo tracejado)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady.current) return;
-    const sel = selectedFeature?.feature.id ?? "";
+    const sel = ficha?.featureId ?? "";
+    const hl = highlightIds.length ? highlightIds : [""];
     for (const l of activeLayersList) {
       if (map.getLayer(`dl-sel-${l.id}`)) map.setFilter(`dl-sel-${l.id}`, ["==", ["get", "id"], sel]);
+      if (map.getLayer(`dl-hl-${l.id}`)) map.setFilter(`dl-hl-${l.id}`, ["in", ["get", "id"], ["literal", hl]]);
     }
-  }, [selectedFeature, activeLayersList, styleVersion]);
+  }, [ficha, highlightIds, activeLayersList, styleVersion]);
 
   // Properties (GeoJSON points)
   useEffect(() => {
@@ -377,6 +372,32 @@ export function MapaInterativo() {
   }, [filtrados, selectedId, styleVersion]);
 
   const toggleLayer = (id: string) => setActiveLayerIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleMany = (ids: string[], on: boolean) =>
+    setActiveLayerIds((prev) => { const n = { ...prev }; ids.forEach((i) => { n[i] = on; }); return n; });
+
+  // Garante que a camada de uma feição esteja ligada e enquadra a feição
+  const openFeature = useCallback((featureId: string, layerId: string | null, bbox: [number, number, number, number] | null, preview: FichaPreview) => {
+    if (layerId) setActiveLayerIds((prev) => ({ ...prev, [layerId]: true }));
+    if (bbox) fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], 16);
+    clickSeq.current++;
+    setSelectedId(null);
+    setHighlightIds([]);
+    setFicha({ featureId, preview });
+  }, [fitBounds]);
+
+  const onSearchHit = useCallback((h: SearchHit) => {
+    openFeature(h.feature_id, h.layer_id, h.bbox, {
+      title: h.denominacao, code: h.external_id, municipio: `${h.municipality ?? "—"}/${h.uf ?? "—"}`,
+      area_ha: h.area_ha, kind: h.kind, layerName: h.layer_name,
+    });
+  }, [openFeature]);
+
+  const onFocusFeature = useCallback(async (featureId: string, preview: FichaPreview) => {
+    try {
+      const d = await fetchFeatureDetails(featureId);
+      openFeature(featureId, d?.layer_id ?? null, d?.bbox ?? null, { ...preview, kind: d?.kind ?? preview.kind, layerName: d?.layer_name });
+    } catch (e) { toast.error((e as Error).message); }
+  }, [openFeature]);
   const activateAll = () => {
     const next: Record<string, boolean> = {};
     visibleLayers.forEach((l) => { next[l.id] = true; });
@@ -388,19 +409,10 @@ export function MapaInterativo() {
     setActiveLayerIds({});
   };
 
-  const zoomToLayer = useCallback(async (layer: DataLayer) => {
+  const zoomToLayer = useCallback((layer: DataLayer) => {
     setActiveLayerIds((prev) => ({ ...prev, [layer.id]: true }));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sb = supabase as any;
-    const pick = async (col: string, asc: boolean) => {
-      const { data } = await sb.from("data_layer_features").select(col).eq("layer_id", layer.id)
-        .not(col, "is", null).order(col, { ascending: asc }).limit(1);
-      return data?.[0]?.[col] as number | undefined;
-    };
-    const [w, s, e, n] = await Promise.all([
-      pick("bbox_min_lng", true), pick("bbox_min_lat", true), pick("bbox_max_lng", false), pick("bbox_max_lat", false),
-    ]);
-    if ([w, s, e, n].every((v) => v != null)) fitBounds([[Number(w), Number(s)], [Number(e), Number(n)]], 12);
+    const e = layer.extent;
+    if (e && e.length === 4) fitBounds([[e[0], e[1]], [e[2], e[3]]], 12);
   }, [fitBounds]);
 
   return (
@@ -415,8 +427,10 @@ export function MapaInterativo() {
         onFlyBounds={(b) => fitBounds(b, 16)}
       />
 
-      <div className="absolute top-4 left-4 w-80 max-h-[calc(100%-2rem)] flex flex-col gap-3 z-[999]">
-        <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-3 space-y-2">
+      <div className="absolute top-4 left-4 w-[21rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-3.5rem)] flex flex-col gap-3 z-[999] overflow-y-auto pb-1">
+        <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-3 space-y-2.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Consultar imóvel</div>
+          <BuscaImovel onSelect={onSearchHit} initialQuery={initialQ} />
           <PlaceSearch
             onSelect={(place) => {
               const isState = place.type === "state" || place.type === "administrative";
@@ -426,81 +440,93 @@ export function MapaInterativo() {
               } else flyTo(place.lat, place.lon, 14);
             }}
           />
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar imóvel, CAR ou matrícula"
-              className="h-9 w-full rounded-md border border-input bg-input/40 pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-          {canEditProperties && (
-            <button
-              type="button"
-              onClick={() => { if (guardTrial()) return; setEditTarget(null); setFormMode("create"); }}
-              className="w-full inline-flex items-center justify-center gap-2 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition"
-            >
-              <Plus className="h-4 w-4" /> Novo imóvel
-            </button>
-          )}
         </div>
 
         <LayerControl
           layers={visibleLayers}
           activeIds={activeLayerIds}
           onToggle={toggleLayer}
+          onToggleMany={toggleMany}
           onZoom={zoomToLayer}
           onActivateAll={activateAll}
           onClearAll={clearAll}
           onReset={resetLayers}
         />
 
-        <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel overflow-hidden flex flex-col min-h-0">
-          <div className="px-3 py-2.5 border-b border-border flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider">
-              Imóveis ({filtrados.length}/{properties.length})
+        <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel overflow-hidden flex flex-col min-h-0 shrink-0">
+          <button type="button" onClick={() => setCarteiraOpen((v) => !v)} aria-expanded={carteiraOpen}
+            className="px-3 py-2.5 flex items-center justify-between hover:bg-accent/5">
+            <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider">
+              <Briefcase className="h-3.5 w-3.5 text-primary" /> Minha carteira
+              <span className="text-[10px] font-normal text-muted-foreground normal-case tracking-normal">{properties.length} imóve{properties.length === 1 ? "l" : "is"}</span>
             </span>
-          </div>
-          <div className="overflow-auto max-h-72">
-            {isLoading ? (
-              <div className="p-4 flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando imóveis...
-              </div>
-            ) : properties.length === 0 ? (
-              <div className="p-4 text-xs text-muted-foreground">Nenhum imóvel cadastrado.</div>
-            ) : georef.length === 0 ? (
-              <div className="p-4 text-xs text-muted-foreground">Nenhum imóvel possui coordenadas geográficas registradas.</div>
-            ) : (
-              filtrados.map((p) => {
-                const active = p.id === selectedId;
-                return (
+            <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition", carteiraOpen ? "" : "-rotate-90")} />
+          </button>
+          {carteiraOpen && (
+            <>
+              <div className="px-3 pb-2 space-y-2 border-t border-border pt-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <input
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    placeholder="Filtrar por nome, CAR ou matrícula"
+                    aria-label="Filtrar imóveis da carteira"
+                    className="h-8 w-full rounded-md border border-input bg-input/40 pl-8 pr-3 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+                {canEditProperties && (
                   <button
-                    key={p.id}
-                    onClick={() => {
-                      setSelectedId(p.id);
-                      setSelectedFeature(null);
-                      flyTo(Number(p.centroid_lat), Number(p.centroid_lng));
-                    }}
-                    className={cn(
-                      "w-full text-left px-3 py-2.5 border-b border-border last:border-b-0 hover:bg-accent/10 flex items-start gap-2.5 transition",
-                      active && "bg-accent/10"
-                    )}
+                    type="button"
+                    onClick={() => { if (guardTrial()) return; setEditTarget(null); setFormMode("create"); }}
+                    className="w-full inline-flex items-center justify-center gap-2 h-8 rounded-md border border-border text-xs font-medium hover:bg-accent/10 transition"
                   >
-                    <span className="mt-1 h-2.5 w-2.5 rounded-full shrink-0" style={{ background: colorForProperty(p) }} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-medium truncate">{p.name}</div>
-                      <div className="text-[11px] text-muted-foreground truncate">
-                        {p.municipio ?? "—"}/{p.uf ?? "—"}
-                        {p.area_ha != null ? ` · ${Number(p.area_ha).toLocaleString("pt-BR")} ha` : ""}
-                      </div>
-                    </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground mt-1 shrink-0" />
+                    <Plus className="h-3.5 w-3.5" /> Cadastrar imóvel manualmente
                   </button>
-                );
-              })
-            )}
-          </div>
+                )}
+              </div>
+              <div className="overflow-auto max-h-64 border-t border-border">
+                {isLoading ? (
+                  <div className="p-4 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando imóveis...
+                  </div>
+                ) : properties.length === 0 ? (
+                  <div className="p-4 text-xs text-muted-foreground">Nenhum imóvel na carteira. Consulte um imóvel e use "Salvar na carteira".</div>
+                ) : georef.length === 0 ? (
+                  <div className="p-4 text-xs text-muted-foreground">Nenhum imóvel possui coordenadas geográficas registradas.</div>
+                ) : (
+                  filtrados.map((p) => {
+                    const active = p.id === selectedId;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => {
+                          setSelectedId(p.id);
+                          setFicha(null);
+                          flyTo(Number(p.centroid_lat), Number(p.centroid_lng));
+                        }}
+                        className={cn(
+                          "w-full text-left px-3 py-2.5 border-b border-border last:border-b-0 hover:bg-accent/10 flex items-start gap-2.5 transition",
+                          active && "bg-accent/10"
+                        )}
+                      >
+                        <span className="mt-1 h-2.5 w-2.5 rounded-full shrink-0" style={{ background: colorForProperty(p) }} />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-medium truncate">{p.name}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {p.municipio ?? "—"}/{p.uf ?? "—"}
+                            {p.area_ha != null ? ` · ${Number(p.area_ha).toLocaleString("pt-BR")} ha` : ""}
+                            {p.matricula_number ? ` · Mat. ${p.matricula_number}` : ""}
+                          </div>
+                        </div>
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground mt-1 shrink-0" />
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -523,22 +549,32 @@ export function MapaInterativo() {
         ))}
       </div>
 
-      {selectedId && !selectedFeature && (
+      <MapStatusBar map={mapObj} />
+
+      {selectedId && !ficha && (
         <ImovelPanel
           propertyId={selectedId}
           onClose={() => setSelectedId(null)}
           onEdit={() => { if (selected) { setEditTarget(selected); setFormMode("edit"); } }}
+          onOpenFicha={() => {
+            if (!selected) return;
+            setFicha({ propertyId: selected.id, preview: { title: selected.name, code: selected.car_code, municipio: `${selected.municipio ?? "—"}/${selected.uf ?? "—"}`, area_ha: selected.area_ha, kind: "car" } });
+          }}
         />
       )}
 
-      {selectedFeature && (
-        <LayerFeaturePanel
-          feature={selectedFeature.feature}
-          layer={selectedFeature.layer}
-          loading={selectedFeature.loading}
-          onClose={() => { clickSeq.current++; setSelectedFeature(null); }}
+      {ficha && (
+        <FichaImovel
+          key={ficha.featureId ?? ficha.propertyId}
+          featureId={ficha.featureId}
+          propertyId={ficha.propertyId}
+          preview={ficha.preview}
+          onClose={() => { clickSeq.current++; setFicha(null); setHighlightIds([]); }}
+          onHighlight={setHighlightIds}
+          onFocusFeature={onFocusFeature}
           onImported={(id) => {
-            setSelectedFeature(null);
+            setFicha(null);
+            setHighlightIds([]);
             setSelectedId(id);
             const p = properties.find((x) => x.id === id);
             if (p?.centroid_lat != null && p?.centroid_lng != null) flyTo(Number(p.centroid_lat), Number(p.centroid_lng));

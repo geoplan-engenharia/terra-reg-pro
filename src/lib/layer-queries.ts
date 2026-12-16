@@ -20,6 +20,13 @@ export interface DataLayer {
   created_at: string;
   updated_at: string;
   features_count?: number;
+  kind?: string;
+  group_key?: string;
+  feature_count?: number;
+  extent?: [number, number, number, number] | null;
+  uf?: string | null;
+  attribution?: string | null;
+  sort_order?: number;
 }
 
 export interface DataLayerFeature {
@@ -42,54 +49,13 @@ export function useDataLayers() {
   return useQuery({
     queryKey: ["data_layers"],
     queryFn: async (): Promise<DataLayer[]> => {
-      const { data, error } = await sb.from("data_layers").select("*").order("name");
+      const { data, error } = await sb.from("data_layers").select("*").order("sort_order").order("name");
       if (error) throw error;
-      const layers = (data ?? []) as DataLayer[];
-      // counts
-      const ids = layers.map((l) => l.id);
-      if (ids.length === 0) return layers;
-      const counts: Record<string, number> = {};
-      await Promise.all(
-        ids.map(async (id) => {
-          const { count } = await sb
-            .from("data_layer_features")
-            .select("id", { count: "exact", head: true })
-            .eq("layer_id", id);
-          counts[id] = count ?? 0;
-        })
-      );
-      return layers.map((l) => ({ ...l, features_count: counts[l.id] ?? 0 }));
+      // contagem e extensão ficam gravadas na camada (atualizadas a cada importação)
+      return ((data ?? []) as DataLayer[]).map((l) => ({ ...l, features_count: l.feature_count ?? 0 }));
     },
   });
 }
-
-export function useLayerFeatures(layerId: string | null) {
-  return useQuery({
-    queryKey: ["layer_features", layerId],
-    enabled: !!layerId,
-    queryFn: async (): Promise<DataLayerFeature[]> => {
-      const PAGE = 1000;
-      const all: DataLayerFeature[] = [];
-      let from = 0;
-      const HARD_CEILING = 500_000;
-      while (from < HARD_CEILING) {
-        const to = from + PAGE - 1;
-        const { data, error } = await sb
-          .from("data_layer_features")
-          .select("*")
-          .eq("layer_id", layerId!)
-          .range(from, to);
-        if (error) throw error;
-        const rows = (data ?? []) as DataLayerFeature[];
-        all.push(...rows);
-        if (rows.length < PAGE) break;
-        from += PAGE;
-      }
-      return all;
-    },
-  });
-}
-
 
 export function useSyncDataLayer() {
   const qc = useQueryClient();

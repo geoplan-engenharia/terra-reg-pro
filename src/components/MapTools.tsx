@@ -117,20 +117,15 @@ function CodeSearchPanel({ onClose, onPick }: { onClose: () => void; onPick: (hi
           }
         }
       }
-      const layerTypeFilter = kind === "car" ? "car" : kind === "sigef" ? "sigef" : null;
-      let featQuery = sb.from("data_layer_features")
-        .select("id,external_id,properties_json,municipality,uf,geometry_geojson,layer_id,data_layers!inner(layer_type,name)")
-        .limit(15);
-      if (layerTypeFilter) featQuery = featQuery.eq("data_layers.layer_type", layerTypeFilter).ilike("external_id", `%${q}%`);
-      else featQuery = featQuery.or(`external_id.ilike.%${q}%,properties_json->>ccir.ilike.%${q}%`);
-      const { data: feats } = await featQuery;
-      for (const f of feats ?? []) {
-        const b = boundsOf(f.geometry_geojson as GeoJSON.Geometry);
-        if (!b) continue;
-        const layerName = (f.data_layers as { name?: string } | null)?.name ?? "Camada";
+      // Bases oficiais (SIGEF, CAR...) pela busca do banco
+      const { data: feats, error: fErr } = await sb.rpc("search_properties", { _q: q, _uf: null, _municipio: null, _limit: 15 });
+      if (fErr && hits.length === 0) throw new Error(fErr.message);
+      for (const f of (feats ?? []) as Array<{ external_id: string | null; denominacao: string | null; layer_name: string; municipality: string | null; uf: string | null; bbox: number[] | null; matriculas: string[] | null }>) {
+        if (!f.bbox || f.bbox.length !== 4) continue;
+        const b: [[number, number], [number, number]] = [[f.bbox[0], f.bbox[1]], [f.bbox[2], f.bbox[3]]];
         hits.push({
-          kind: "feature", label: f.external_id ?? "Feição",
-          sublabel: `${layerName} · ${f.municipality ?? ""}/${f.uf ?? ""}`,
+          kind: "feature", label: f.denominacao ?? f.external_id ?? "Feição",
+          sublabel: `${f.layer_name}${f.matriculas?.length ? ` · Mat. ${f.matriculas.join(", ")}` : ""} · ${f.municipality ?? ""}/${f.uf ?? ""}`,
           lat: (b[0][1] + b[1][1]) / 2, lon: (b[0][0] + b[1][0]) / 2, bounds: b,
         });
       }
