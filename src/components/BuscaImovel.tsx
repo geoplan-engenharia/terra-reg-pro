@@ -8,9 +8,20 @@ import { fmtCcir, fmtHa, fmtMatricula, kindMeta, useSearchProperties, type Searc
 const UFS = ["AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT","PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO"];
 const UF_KEY = "geoterra:busca-uf";
 
+// "-25.0955, -54.245" ou "-25,0955 -54,245" (lat, long em graus decimais)
+export function parseCoord(q: string): { lat: number; lng: number } | null {
+  const m = q.trim().match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1].replace(",", ".")), lng = Number(m[2].replace(",", "."));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (!m[1].match(/[.,]/) && !m[2].match(/[.,]/)) return null; // dois inteiros: provavelmente não é coordenada
+  return { lat, lng };
+}
+
 function detect(q: string): { label: string; isMatricula: boolean } {
   const t = q.trim();
   if (!t) return { label: "", isMatricula: false };
+  if (parseCoord(t)) return { label: "Coordenada (lat, long)", isMatricula: false };
   if (/^[A-Z]{2}-?\d{7}-?[0-9A-F]{4,}$/i.test(t)) return { label: "Código do CAR", isMatricula: false };
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(t)) return { label: "Certificação SIGEF", isMatricula: false };
   const d = t.replace(/\D/g, "");
@@ -19,7 +30,11 @@ function detect(q: string): { label: string; isMatricula: boolean } {
   return { label: "Nome do imóvel", isMatricula: false };
 }
 
-export function BuscaImovel({ onSelect, initialQuery }: { onSelect: (hit: SearchHit) => void; initialQuery?: string }) {
+export function BuscaImovel({ onSelect, onCoordinate, initialQuery }: {
+  onSelect: (hit: SearchHit) => void;
+  onCoordinate?: (lat: number, lng: number) => void;
+  initialQuery?: string;
+}) {
   const [q, setQ] = useState(initialQuery ?? "");
   const [uf, setUf] = useState("");
   const [muni, setMuni] = useState("");
@@ -37,6 +52,8 @@ export function BuscaImovel({ onSelect, initialQuery }: { onSelect: (hit: Search
   const run = async (query = q) => {
     if (query.trim().length < 2) return;
     setError(null);
+    const c = parseCoord(query);
+    if (c && onCoordinate) { setHits(null); onCoordinate(c.lat, c.lng); return; }
     try {
       const r = await search.mutateAsync({ q: query.trim(), uf: detect(query).isMatricula ? uf : undefined, municipio: detect(query).isMatricula ? muni : undefined });
       setHits(r);
@@ -59,7 +76,7 @@ export function BuscaImovel({ onSelect, initialQuery }: { onSelect: (hit: Search
         <input
           value={q}
           onChange={(e) => { setQ(e.target.value); setHits(null); setError(null); }}
-          placeholder="Matrícula, CAR, CCIR ou nome do imóvel"
+          placeholder="Matrícula, CAR, CCIR, coordenada ou nome"
           aria-label="Buscar imóvel por matrícula, CAR, CCIR, certificação ou nome"
           className="h-10 w-full rounded-md border border-input bg-background/70 pl-9 pr-16 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         />

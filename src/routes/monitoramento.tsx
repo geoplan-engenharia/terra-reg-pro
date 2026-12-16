@@ -2,10 +2,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppLayout } from "@/components/AppLayout";
 import { useProperties, useToggleMonitor } from "@/lib/queries";
 import { useAuth } from "@/lib/auth";
-import { MapPin, Loader2, Map as MapIcon, Satellite, ShieldAlert, FileCheck2 } from "lucide-react";
+import { MapPin, Loader2, Map as MapIcon, Satellite, ShieldAlert, FileCheck2, RefreshCw } from "lucide-react";
+import { useMonitorStates, useRunOrgMonitoring, useRunPropertyMonitoring } from "@/lib/intel";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/monitoramento")({
   head: () => ({ meta: [{ title: "Monitoramento — GeoTerra" }] }),
@@ -28,6 +29,25 @@ function Monitoramento() {
   const { canEditProperties } = useAuth();
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const { data: states = [] } = useMonitorStates();
+  const stateById = useMemo(() => new Map(states.map((st) => [st.property_id, st])), [states]);
+  const runAll = useRunOrgMonitoring();
+  const runOne = useRunPropertyMonitoring();
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+
+  const verificarTodos = async () => {
+    try {
+      const r = await runAll.mutateAsync();
+      toast.success(r.novos_alertas ? `${r.novos_alertas} alerta(s) novo(s) em ${r.imoveis} imóvel(is).` : `${r.imoveis} imóvel(is) verificados. Nada novo.`);
+    } catch (e) { toast.error((e as Error).message); }
+  };
+  const verificar = async (id: string) => {
+    setCheckingId(id);
+    try {
+      const n = await runOne.mutateAsync(id);
+      toast.success(n ? `${n} alerta(s) novo(s).` : "Verificado. Nada novo.");
+    } catch (e) { toast.error((e as Error).message); } finally { setCheckingId(null); }
+  };
 
   const handle = async (id: string, monitorado: boolean) => {
     setPendingId(id);
@@ -52,7 +72,7 @@ function Monitoramento() {
           {[
             { Icon: Satellite, t: "Desmatamento", d: "Novos alertas PRODES e DETER dentro do perímetro." },
             { Icon: ShieldAlert, t: "Embargos e cadastro", d: "Novas áreas embargadas e mudanças na situação do CAR." },
-            { Icon: FileCheck2, t: "Licenças", d: "Avisos a 180, 90 e 30 dias do vencimento." },
+            { Icon: FileCheck2, t: "Crédito, TI, UC e licenças", d: "Glebas de crédito rural, áreas protegidas e licenças a 180, 90 e 30 dias." },
           ].map(({ Icon, t, d }) => (
             <div key={t} className="flex items-start gap-3 bg-card px-5 py-4">
               <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -66,10 +86,17 @@ function Monitoramento() {
 
         {/* Barra de controle */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[13.5px] text-muted-foreground">
-            <span className="num font-semibold text-foreground">{ativos}</span> de{" "}
-            <span className="num font-semibold text-foreground">{items.length}</span> imóveis com monitoramento ativo
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[13.5px] text-muted-foreground">
+              <span className="num font-semibold text-foreground">{ativos}</span> de{" "}
+              <span className="num font-semibold text-foreground">{items.length}</span> imóveis com monitoramento ativo
+            </p>
+            <button type="button" onClick={verificarTodos} disabled={runAll.isPending || ativos === 0}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12.5px] font-semibold hover:bg-accent disabled:opacity-50">
+              {runAll.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              Verificar todos agora
+            </button>
+          </div>
           <div role="group" aria-label="Filtrar imóveis" className="inline-flex rounded-lg border border-border bg-card p-0.5">
             {(
               [
@@ -137,7 +164,7 @@ function Monitoramento() {
                         {im.uf ? `/${im.uf}` : ""}
                       </div>
                     </div>
-                    <dl className="grid grid-cols-[5.5rem_5.5rem] gap-x-6 text-[12.5px] md:grid-cols-[6rem_6rem_7rem]">
+                    <dl className="grid grid-cols-[5.5rem_5.5rem_5.5rem] gap-x-6 text-[12.5px] md:grid-cols-[6rem_6rem_6rem_7rem_6rem]">
                       <div>
                         <dt className="text-muted-foreground">Área</dt>
                         <dd className="num font-medium">{(im.area_ha ?? 0).toLocaleString("pt-BR")} ha</dd>
@@ -146,14 +173,31 @@ function Monitoramento() {
                         <dt className="text-muted-foreground">CAR</dt>
                         <dd className="font-medium">{CAR_LABEL[im.car_status] ?? im.car_status}</dd>
                       </div>
+                      <div>
+                        <dt className="text-muted-foreground">Matrícula</dt>
+                        <dd className="num font-medium truncate" title={im.matricula_number ?? ""}>{im.matricula_number ?? "—"}</dd>
+                      </div>
                       <div className="hidden md:block">
-                        <dt className="text-muted-foreground">Última consulta</dt>
+                        <dt className="text-muted-foreground">Verificado em</dt>
                         <dd className="num font-medium">
-                          {im.last_consultation_at ? new Date(im.last_consultation_at).toLocaleDateString("pt-BR") : "—"}
+                          {stateById.get(im.id)?.last_run_at
+                            ? new Date(stateById.get(im.id)!.last_run_at).toLocaleDateString("pt-BR")
+                            : "—"}
+                        </dd>
+                      </div>
+                      <div className="hidden md:block">
+                        <dt className="text-muted-foreground">Restrições</dt>
+                        <dd className={cn("num font-medium", (stateById.get(im.id)?.summary?.restricoes ?? 0) > 0 && "text-destructive")}>
+                          {stateById.get(im.id)?.summary?.restricoes ?? "—"}
                         </dd>
                       </div>
                     </dl>
-                    <div className="flex w-full items-center justify-between gap-3 sm:w-[11rem] sm:justify-end">
+                    <div className="flex w-full items-center justify-between gap-3 sm:w-[13rem] sm:justify-end">
+                      <button type="button" onClick={() => verificar(im.id)} disabled={checkingId === im.id}
+                        aria-label={`Verificar ${im.name} agora`} title="Verificar agora"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-accent disabled:opacity-50">
+                        {checkingId === im.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      </button>
                       <span className={cn("text-[12.5px] font-medium", im.monitorado ? "text-success" : "text-muted-foreground")}>
                         {im.monitorado ? "Ativo" : "Pausado"}
                       </span>

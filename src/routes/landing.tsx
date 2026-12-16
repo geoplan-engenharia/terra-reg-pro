@@ -82,7 +82,7 @@ function SiteHeader() {
 /* ------------------------------------------------------------------ */
 
 const MODOS = [
-  { key: "matricula", label: "Matrícula", placeholder: "Número da matrícula e município do cartório" },
+  { key: "matricula", label: "Matrícula", placeholder: "Número da matrícula e município do imóvel" },
   { key: "car", label: "CAR", placeholder: "Ex.: MT-5107925-0A1B2C3D…" },
   { key: "ccir", label: "CCIR", placeholder: "Código do imóvel no SNCR" },
   { key: "coord", label: "Coordenada", placeholder: "Ex.: -12.5432, -55.7211" },

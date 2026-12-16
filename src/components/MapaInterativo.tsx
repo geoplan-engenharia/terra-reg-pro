@@ -105,6 +105,7 @@ export function MapaInterativo() {
   const [ficha, setFicha] = useState<FichaState | null>(null);
   const [highlightIds, setHighlightIds] = useState<string[]>([]);
   const [carteiraOpen, setCarteiraOpen] = useState(false);
+  const coordMarker = useRef<maplibregl.Marker | null>(null);
   const [initialQ, setInitialQ] = useState<string | undefined>(undefined);
   const clickSeq = useRef(0);
   const hoverHandlers = useRef<{ setPointer: () => void; clearPointer: () => void } | null>(null);
@@ -430,7 +431,18 @@ export function MapaInterativo() {
       <div className="absolute top-4 left-4 w-[21rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-3.5rem)] flex flex-col gap-3 z-[999] overflow-y-auto pb-1">
         <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-3 space-y-2.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Consultar imóvel</div>
-          <BuscaImovel onSelect={onSearchHit} initialQuery={initialQ} />
+          <BuscaImovel
+            onSelect={onSearchHit}
+            initialQuery={initialQ}
+            onCoordinate={(lat, lng) => {
+              flyTo(lat, lng, 15);
+              const map = mapRef.current;
+              if (!map) return;
+              coordMarker.current?.remove();
+              coordMarker.current = new maplibregl.Marker({ color: "#facc15" }).setLngLat([lng, lat]).addTo(map);
+              toast.info("Ligue as camadas SIGEF e CAR e clique no polígono para abrir a ficha.");
+            }}
+          />
           <PlaceSearch
             onSelect={(place) => {
               const isState = place.type === "state" || place.type === "administrative";
