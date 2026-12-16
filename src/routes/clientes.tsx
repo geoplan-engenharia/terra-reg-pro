@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppLayout } from "@/components/AppLayout";
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@/lib/queries";
 import { useAuth } from "@/lib/auth";
-import { Plus, Building2, User, X, Loader2, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Plus, X, Loader2, Pencil, Trash2, Search, Users, Mail, Phone } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CPFCNPJInput } from "@/components/CPFCNPJInput";
 import { PhoneInput } from "@/components/PhoneInput";
@@ -28,6 +28,24 @@ function Clientes() {
   const [editing, setEditing] = useState<Client | null>(null);
   const [form, setForm] = useState<FormState>(blank);
   const [confirmDel, setConfirmDel] = useState<Client | null>(null);
+  const [busca, setBusca] = useState("");
+
+  const visiveis = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return clientes;
+    return clientes.filter((c) =>
+      [c.name, c.document, c.email, c.phone].some((v) => (v ?? "").toLowerCase().includes(q))
+    );
+  }, [clientes, busca]);
+
+  const iniciais = (nome: string) =>
+    nome
+      .split(" ")
+      .filter(Boolean)
+      .map((p) => p[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
 
   const openNew = () => { setEditing(null); setForm(blank); setOpen(true); };
   const openEdit = (c: Client) => {
@@ -67,82 +85,133 @@ function Clientes() {
 
   return (
     <AppLayout title="Clientes" subtitle="Cadastro de clientes e vínculo com imóveis">
-      <div className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">{clientes.length} cliente{clientes.length !== 1 ? "s" : ""} cadastrado{clientes.length !== 1 ? "s" : ""}</p>
-          {canEditClients && (
-            <button onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground h-9 px-4 text-sm font-medium hover:opacity-90 shadow-glow">
-              <Plus className="h-4 w-4" /> Novo cliente
-            </button>
-          )}
+      <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-xs">
+            <label htmlFor="busca-clientes" className="sr-only">Buscar clientes</label>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <input
+              id="busca-clientes"
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Nome, CPF/CNPJ, e-mail ou telefone"
+              className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13.5px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4 sm:justify-end">
+            <p className="text-[13px] text-muted-foreground" aria-live="polite">
+              <span className="num font-semibold text-foreground">{visiveis.length}</span>
+              {busca ? ` de ${clientes.length}` : ""} cliente{clientes.length !== 1 ? "s" : ""}
+            </p>
+            {canEditClients && (
+              <button onClick={openNew} className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:brightness-110">
+                <Plus className="h-4 w-4" aria-hidden="true" /> Novo cliente
+              </button>
+            )}
+          </div>
         </div>
 
         {isLoading ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">Carregando…</div>
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card py-14 text-[13.5px] text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Carregando clientes…
+          </div>
         ) : clientes.length === 0 ? (
-          <div className="text-center py-12 border border-dashed border-border rounded-xl text-sm text-muted-foreground">
-            Nenhum cliente cadastrado.
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
+            <Users className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+            <div>
+              <p className="text-[14.5px] font-medium">Nenhum cliente cadastrado</p>
+              <p className="mx-auto mt-1 max-w-sm text-[13.5px] text-muted-foreground">
+                Cadastre os proprietários e empresas que você atende para vincular imóveis e licenças a cada um.
+              </p>
+            </div>
+            {canEditClients && (
+              <button onClick={openNew} className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground">
+                <Plus className="h-4 w-4" aria-hidden="true" /> Cadastrar o primeiro cliente
+              </button>
+            )}
+          </div>
+        ) : visiveis.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card px-6 py-12 text-center text-[13.5px] text-muted-foreground">
+            Nenhum cliente encontrado para “{busca}”.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {clientes.map((c) => {
-              const isPJ = (c.document ?? "").includes("CNPJ");
-              return (
-                <div key={c.id} className="rounded-xl border border-border bg-card p-4 flex gap-3 hover:border-primary/40 transition group">
-                  <div className="h-11 w-11 rounded-md bg-gradient-primary text-primary-foreground grid place-items-center shrink-0">
-                    {isPJ ? <Building2 className="h-5 w-5" /> : <User className="h-5 w-5" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">{c.name}</div>
-                    <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{c.document ?? "—"}</div>
-                    {c.email && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{c.email}</div>}
-                    {c.phone && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{c.phone}</div>}
-                  </div>
-                  {canEditClients && (
-                    <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition">
-                      <button
-                        onClick={() => openEdit(c)}
-                        title="Editar"
-                        className="h-7 w-7 grid place-items-center rounded-md border border-border hover:bg-accent/10"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      {isAdmin && (
-                        <button
-                          onClick={() => setConfirmDel(c)}
-                          title="Excluir"
-                          className="h-7 w-7 grid place-items-center rounded-md border border-destructive/40 text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {visiveis.map((c) => (
+              <li key={c.id} className="group flex gap-3 rounded-xl border border-border bg-card p-4 shadow-card transition-colors hover:border-primary/40">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-[13px] font-semibold text-secondary-foreground" aria-hidden="true">
+                  {iniciais(c.name) || "?"}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[14px] font-semibold">{c.name}</div>
+                  <div className="mt-0.5 font-mono text-[12.5px] text-muted-foreground">{c.document ?? "Sem documento"}</div>
+                  {(c.email || c.phone) && (
+                    <div className="mt-2 space-y-0.5 text-[12.5px] text-muted-foreground">
+                      {c.email && (
+                        <div className="flex items-center gap-1.5 truncate">
+                          <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{c.email}</span>
+                        </div>
+                      )}
+                      {c.phone && (
+                        <div className="flex items-center gap-1.5">
+                          <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="num">{c.phone}</span>
+                        </div>
                       )}
                     </div>
                   )}
                 </div>
-              );
-            })}
-          </div>
+                {canEditClients && (
+                  <div className="flex flex-col gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(c)}
+                      aria-label={`Editar ${c.name}`}
+                      title="Editar"
+                      className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDel(c)}
+                        aria-label={`Excluir ${c.name}`}
+                        title="Excluir"
+                        className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm p-4">
-          <form onSubmit={submit} className="w-full max-w-md rounded-xl border border-border bg-card p-5 space-y-4">
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-black/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="cliente-form-titulo">
+          <form onSubmit={submit} className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-5 shadow-panel">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">{editing ? "Editar cliente" : "Novo cliente"}</h2>
-              <button type="button" onClick={() => { setOpen(false); setEditing(null); }} className="h-7 w-7 grid place-items-center rounded hover:bg-accent/10"><X className="h-4 w-4" /></button>
+              <h2 id="cliente-form-titulo" className="font-display text-[17px] font-semibold">{editing ? "Editar cliente" : "Novo cliente"}</h2>
+              <button type="button" aria-label="Fechar" onClick={() => { setOpen(false); setEditing(null); }} className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-medium">Nome</label>
+                <label htmlFor="cliente-nome" className="text-[13px] font-medium">Nome</label>
                 <input
+                  id="cliente-nome"
+                  autoFocus
                   required value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="mt-1 h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20"
                 />
               </div>
               <div>
-                <label className="text-xs font-medium">CPF/CNPJ</label>
+                <span className="text-[13px] font-medium">CPF/CNPJ</span>
                 <div className="mt-1">
                   <CPFCNPJInput
                     value={form.document}
@@ -151,15 +220,16 @@ function Clientes() {
                 </div>
               </div>
               <div>
-                <label className="text-xs font-medium">E-mail</label>
+                <label htmlFor="cliente-email" className="text-[13px] font-medium">E-mail</label>
                 <input
+                  id="cliente-email"
                   type="email" value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="mt-1 h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20"
                 />
               </div>
               <div>
-                <label className="text-xs font-medium">Telefone</label>
+                <span className="text-[13px] font-medium">Telefone</span>
                 <div className="mt-1">
                   <PhoneInput
                     value={form.phone}
@@ -169,29 +239,29 @@ function Clientes() {
               </div>
             </div>
             <button type="submit" disabled={create.isPending || update.isPending}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground h-9 text-sm font-medium hover:opacity-90 disabled:opacity-60">
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-60">
               {(create.isPending || update.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
-              {editing ? "Atualizar" : "Salvar"}
+              {editing ? "Salvar alterações" : "Cadastrar cliente"}
             </button>
           </form>
         </div>
       )}
 
       {confirmDel && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Excluir cliente?</h2>
-            <p className="text-xs text-muted-foreground">
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-black/50 p-4 backdrop-blur-[2px]" role="alertdialog" aria-modal="true" aria-labelledby="excluir-titulo">
+          <div className="w-full max-w-sm space-y-4 rounded-xl border border-border bg-card p-5 shadow-panel">
+            <h2 id="excluir-titulo" className="font-display text-[17px] font-semibold">Excluir cliente?</h2>
+            <p className="text-[13.5px] text-muted-foreground">
               Esta ação removerá <strong className="text-foreground">{confirmDel.name}</strong> permanentemente. Imóveis e licenças vinculados podem ficar sem cliente.
             </p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setConfirmDel(null)} className="h-9 px-3 rounded-md border border-border text-xs hover:bg-accent/10">
+              <button onClick={() => setConfirmDel(null)} className="h-9 rounded-md border border-border px-3 text-[13px] font-medium hover:bg-accent">
                 Cancelar
               </button>
               <button
                 onClick={handleDelete}
                 disabled={del.isPending}
-                className="h-9 px-3 rounded-md bg-destructive text-destructive-foreground text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-60"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-destructive px-3 text-[13px] font-semibold text-destructive-foreground hover:brightness-110 disabled:opacity-60"
               >
                 {del.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <Trash2 className="h-3.5 w-3.5" /> Excluir
