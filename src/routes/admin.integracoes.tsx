@@ -443,6 +443,7 @@ function UploadModal({
       ? `Lendo shapefile localmente... ${progress.total.toLocaleString("pt-BR")} feições encontradas`
       : "Lendo shapefile localmente no navegador...",
     starting: "Preparando camada...",
+    clearing: `Limpando feições antigas da camada... ${progress?.processed.toLocaleString("pt-BR") ?? 0} removidas`,
     processing: `Processando feições... ${progress?.processed.toLocaleString("pt-BR") ?? 0} / ${progress?.total.toLocaleString("pt-BR") ?? 0}`,
     finalizing: "Cruzando com imóveis cadastrados...",
     tiles: "Pré-gerando recortes do mapa...",
