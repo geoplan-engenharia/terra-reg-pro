@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check, Sparkles, ArrowRight, TreePine, Mail, Zap, Building2, Rocket } from "lucide-react";
+import { Check, Mail, Zap, Building2, Rocket, Plus } from "lucide-react";
+import { GeoTerraLogo, TopoContours, FontLinks } from "@/components/AppSidebar";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/precos")({
@@ -111,64 +112,63 @@ function PricingPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Decorative bg */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-40 left-1/4 h-[480px] w-[480px] rounded-full bg-primary/15 blur-3xl" />
-        <div className="absolute top-1/2 -right-40 h-[480px] w-[480px] rounded-full bg-success/10 blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)",
-            backgroundSize: "48px 48px",
-          }}
-        />
-      </div>
-
+      <FontLinks />
       <Header />
 
-      <section className="px-6 pt-20 pb-12 text-center md:pt-28">
-        <div className="mx-auto max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-primary">
-            <Sparkles className="h-3 w-3" /> Planos & Preços
-          </span>
-          <h1 className="mt-6 text-4xl font-bold tracking-tight md:text-5xl lg:text-6xl">
-            Escolha o plano ideal para
-            <br />
-            <span className="bg-gradient-to-br from-primary via-primary to-success bg-clip-text text-transparent">
-              sua operação rural
-            </span>
-          </h1>
-          <p className="mt-5 text-base text-muted-foreground md:text-lg">
-            Comece pequeno e cresça com a sua equipe. Cancele quando quiser.
-          </p>
+      <main>
+        <section className="relative overflow-hidden border-b border-border">
+          <div className="pointer-events-none absolute inset-0 bg-grid-carta opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]" aria-hidden="true" />
+          <div className="relative mx-auto flex max-w-7xl flex-col gap-8 px-5 pb-12 pt-14 sm:px-8 md:flex-row md:items-end md:justify-between md:pt-20">
+            <div className="max-w-2xl">
+              <h1 className="font-display-wide text-[clamp(2.2rem,4vw,3.4rem)] font-semibold leading-[1.05]">
+                Planos para o tamanho da sua carteira
+              </h1>
+              <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
+                Todos os planos incluem consulta de imóveis, diagnóstico, controle de licenças e histórico. O que muda é
+                quantos imóveis, usuários e licenças você acompanha. Cancele quando quiser.
+              </p>
+            </div>
 
-          {/* Cycle toggle */}
-          <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-border bg-card/60 p-1 backdrop-blur">
-            <CycleButton active={cycle === "mensal"} onClick={() => setCycle("mensal")}>
-              Mensal
-            </CycleButton>
-            <CycleButton active={cycle === "anual"} onClick={() => setCycle("anual")}>
-              Anual
-              <span className="ml-1.5 rounded-full bg-success/20 px-1.5 py-0.5 text-[10px] font-semibold text-success">
-                -20%
-              </span>
-            </CycleButton>
+            <div className="shrink-0">
+              <div
+                role="radiogroup"
+                aria-label="Ciclo de cobrança"
+                className="inline-flex items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-card"
+              >
+                <CycleButton active={cycle === "mensal"} onClick={() => setCycle("mensal")}>
+                  Mensal
+                </CycleButton>
+                <CycleButton active={cycle === "anual"} onClick={() => setCycle("anual")}>
+                  Anual
+                  <span
+                    className={cn(
+                      "num ml-2 rounded-full px-1.5 py-0.5 text-[11.5px] font-semibold",
+                      cycle === "anual" ? "bg-primary-foreground/20 text-primary-foreground" : "bg-success/12 text-success"
+                    )}
+                  >
+                    −20%
+                  </span>
+                </CycleButton>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="px-6 pb-20">
-        <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-3">
-          {PLANS.map((p) => (
-            <PlanCard key={p.key} plan={p} cycle={cycle} />
-          ))}
-        </div>
-      </section>
+        <section aria-label="Planos" className="mx-auto max-w-7xl px-5 py-12 sm:px-8 md:py-16">
+          <div className="grid gap-5 lg:grid-cols-3">
+            {PLANS.map((p) => (
+              <PlanCard key={p.key} plan={p} cycle={cycle} />
+            ))}
+          </div>
+          <p className="mt-6 text-[13px] text-muted-foreground">
+            Valores em reais. No ciclo anual, o preço mostrado é o equivalente mensal.
+          </p>
+        </section>
 
-      <FAQSection />
+        <FAQSection />
 
-      <BottomCTA />
+        <BottomCTA />
+      </main>
 
       <Footer />
     </div>
@@ -178,10 +178,13 @@ function PricingPage() {
 function CycleButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
+      type="button"
+      role="radio"
+      aria-checked={active}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center rounded-full px-5 py-1.5 text-sm font-medium transition",
-        active ? "bg-primary text-primary-foreground shadow-glow" : "text-muted-foreground hover:text-foreground"
+        "inline-flex h-9 items-center rounded-lg px-4 text-[14px] font-medium transition-colors",
+        active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
       )}
     >
       {children}
@@ -195,49 +198,44 @@ function PlanCard({ plan, cycle }: { plan: Plan; cycle: Cycle }) {
   const Icon = plan.Icon;
 
   return (
-    <div
+    <article
+      aria-labelledby={`plano-${plan.key}`}
       className={cn(
-        "relative flex flex-col rounded-2xl border p-7 transition",
-        plan.highlight
-          ? "border-primary/50 bg-gradient-to-b from-primary/10 to-card shadow-2xl shadow-primary/10"
-          : "border-border bg-card/60 hover:border-primary/30"
+        "relative flex flex-col rounded-[14px] border bg-card p-6 sm:p-7",
+        plan.highlight ? "border-primary shadow-panel ring-1 ring-primary" : "border-border shadow-card"
       )}
     >
-      {plan.highlight && (
-        <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground shadow-glow">
-          Mais popular
-        </span>
-      )}
-
-      <div className="flex items-center gap-3">
-        <div
-          className={cn(
-            "grid h-11 w-11 place-items-center rounded-lg",
-            plan.highlight ? "bg-gradient-primary shadow-glow text-primary-foreground" : "bg-primary/15 text-primary"
-          )}
-        >
-          <Icon className="h-5 w-5" />
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Icon className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
+          <h2 id={`plano-${plan.key}`} className="font-display text-[19px] font-semibold">
+            {plan.name}
+          </h2>
         </div>
-        <h3 className="text-lg font-semibold">{plan.name}</h3>
+        {plan.highlight && (
+          <span className="whitespace-nowrap rounded-full bg-primary px-2.5 py-0.5 text-[12px] font-semibold text-primary-foreground">
+            Recomendado
+          </span>
+        )}
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">{plan.tagline}</p>
+      <p className="mt-2 min-h-[42px] text-[14px] leading-relaxed text-muted-foreground">{plan.tagline}</p>
 
-      {/* Price */}
-      <div className="mt-6 min-h-[72px]">
+      {/* Preço */}
+      <div className="mt-5 min-h-[76px] border-t border-border pt-5">
         {isEnterprise ? (
           <div>
-            <div className="text-3xl font-bold tracking-tight">Sob consulta</div>
-            <div className="mt-1 text-xs text-muted-foreground">Personalizado para sua operação</div>
+            <div className="font-display-wide text-[30px] font-semibold leading-none">Sob consulta</div>
+            <div className="mt-2 text-[13px] text-muted-foreground">Proposta conforme volume e integrações</div>
           </div>
         ) : (
           <div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-sm font-medium text-muted-foreground">R$</span>
-              <span className="text-4xl font-bold tracking-tight">{price}</span>
-              <span className="text-sm text-muted-foreground">/mês</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[15px] font-medium text-muted-foreground">R$</span>
+              <span className="font-display-wide num text-[44px] font-semibold leading-none">{price}</span>
+              <span className="text-[14px] text-muted-foreground">/mês</span>
             </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              {cycle === "anual" ? `Cobrado anualmente — R$ ${price * 12}/ano` : "Cobrado mensalmente"}
+            <div className="num mt-2 text-[13px] text-muted-foreground">
+              {cycle === "anual" ? `R$ ${(price * 12).toLocaleString("pt-BR")} cobrados por ano` : "Cobrado mensalmente"}
             </div>
           </div>
         )}
@@ -248,48 +246,43 @@ function PlanCard({ plan, cycle }: { plan: Plan; cycle: Cycle }) {
         <Link
           to={plan.ctaTo}
           className={cn(
-            "mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-md px-5 text-sm font-semibold transition",
+            "mt-6 inline-flex h-11 items-center justify-center rounded-lg px-5 text-[14.5px] font-semibold transition",
             plan.highlight
-              ? "bg-primary text-primary-foreground shadow-glow hover:opacity-90"
-              : "border border-border bg-card hover:border-primary/50 hover:text-primary"
+              ? "bg-primary text-primary-foreground hover:brightness-110"
+              : "border border-border bg-card hover:border-primary hover:text-primary"
           )}
         >
-          {plan.ctaLabel} <ArrowRight className="h-4 w-4" />
+          {plan.ctaLabel}
         </Link>
       ) : (
         <a
           href={plan.ctaHref}
-          className={cn(
-            "mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-md px-5 text-sm font-semibold transition",
-            plan.highlight
-              ? "bg-primary text-primary-foreground shadow-glow hover:opacity-90"
-              : "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
-          )}
+          className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 text-[14.5px] font-semibold transition hover:border-primary hover:text-primary"
         >
-          <Mail className="h-4 w-4" /> {plan.ctaLabel}
+          <Mail className="h-4 w-4" aria-hidden="true" /> {plan.ctaLabel}
         </a>
       )}
 
-      {/* Limits */}
-      <div className="mt-6 grid gap-2 rounded-lg border border-border/60 bg-background/40 p-4 text-xs">
+      {/* Limites */}
+      <dl className="mt-6 divide-y divide-border rounded-lg border border-border bg-background text-[13.5px]">
         {plan.limits.map((l) => (
-          <div key={l.label} className="flex justify-between">
-            <span className="text-muted-foreground">{l.label}</span>
-            <span className="font-medium">{l.value}</span>
+          <div key={l.label} className="flex items-center justify-between gap-3 px-3.5 py-2">
+            <dt className="text-muted-foreground">{l.label}</dt>
+            <dd className="num font-semibold">{l.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      {/* Features */}
-      <ul className="mt-6 space-y-2.5 text-sm">
-        {plan.features.map((f) => (
-          <li key={f} className="flex items-start gap-2.5">
-            <Check className={cn("mt-0.5 h-4 w-4 shrink-0", plan.highlight ? "text-primary" : "text-success")} />
+      {/* Recursos */}
+      <ul className="mt-6 space-y-2.5 text-[14px]">
+        {plan.features.map((f, i) => (
+          <li key={f} className={cn("flex items-start gap-2.5", i === 0 && f.startsWith("Tudo do") && "font-medium")}>
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <span>{f}</span>
           </li>
         ))}
       </ul>
-    </div>
+    </article>
   );
 }
 
@@ -313,7 +306,7 @@ function FAQSection() {
     },
     {
       q: "Os dados ficam isolados entre organizações?",
-      a: "Sim. Toda a plataforma usa Row-Level Security por organização — seus dados nunca são vistos por terceiros.",
+      a: "Sim. Cada organização só acessa os próprios dados: o isolamento é aplicado no banco de dados (Row-Level Security), não só na tela.",
     },
     {
       q: "Posso cancelar a qualquer momento?",
@@ -321,18 +314,29 @@ function FAQSection() {
     },
   ];
   return (
-    <section className="border-t border-border/60 bg-card/20 px-6 py-20">
-      <div className="mx-auto max-w-4xl">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Perguntas frequentes</h2>
-          <p className="mt-3 text-muted-foreground">Tudo o que você precisa saber antes de começar.</p>
+    <section aria-labelledby="faq-titulo" className="border-t border-border bg-card">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 md:py-20 lg:grid-cols-[0.7fr_1.3fr]">
+        <div>
+          <h2 id="faq-titulo" className="font-display text-[clamp(1.7rem,2.6vw,2.3rem)] font-semibold leading-tight">
+            Perguntas frequentes
+          </h2>
+          <p className="mt-3 text-[15.5px] text-muted-foreground">
+            Não achou a resposta?{" "}
+            <a href="mailto:contato@geoterra.app" className="font-medium text-primary underline-offset-4 hover:underline">
+              Escreva para nós
+            </a>
+            .
+          </p>
         </div>
-        <div className="mt-10 grid gap-3 md:grid-cols-2">
+        <div className="divide-y divide-border border-y border-border">
           {faqs.map((f) => (
-            <div key={f.q} className="rounded-xl border border-border bg-card/60 p-5">
-              <div className="text-sm font-semibold">{f.q}</div>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
-            </div>
+            <details key={f.q} className="group py-1">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-3.5 text-[15.5px] font-semibold [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-45" aria-hidden="true" />
+              </summary>
+              <p className="max-w-2xl pb-4 text-[15px] leading-relaxed text-muted-foreground">{f.a}</p>
+            </details>
           ))}
         </div>
       </div>
@@ -342,31 +346,30 @@ function FAQSection() {
 
 function BottomCTA() {
   return (
-    <section className="px-6 py-20">
-      <div className="mx-auto max-w-4xl">
-        <div className="relative overflow-hidden rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/15 via-card to-success/10 p-10 text-center md:p-14">
-          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/30 blur-3xl" />
-          <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-success/20 blur-3xl" />
-          <div className="relative">
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Ainda em dúvida?</h2>
-            <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-              Agende uma demonstração com nosso time técnico e veja o GeoTerra em ação.
-            </p>
-            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
-                to="/signup"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow hover:opacity-90"
-              >
-                Criar conta <ArrowRight className="h-4 w-4" />
-              </Link>
-              <a
-                href="mailto:contato@geoterra.app?subject=Solicita%C3%A7%C3%A3o%20de%20demonstra%C3%A7%C3%A3o%20GeoTerra"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-6 text-sm font-semibold text-primary hover:bg-primary/20"
-              >
-                <Mail className="h-4 w-4" /> Solicitar demonstração
-              </a>
-            </div>
-          </div>
+    <section aria-labelledby="cta-precos" className="relative overflow-hidden bg-sidebar text-sidebar-foreground">
+      <TopoContours className="pointer-events-none absolute inset-0 h-full w-full text-sidebar-primary/35" rings={14} seed={1.7} cx={80} cy={55} spread={7} />
+      <div className="relative mx-auto flex max-w-7xl flex-col gap-8 px-5 py-16 sm:px-8 md:flex-row md:items-end md:justify-between md:py-20">
+        <div className="max-w-xl">
+          <h2 id="cta-precos" className="font-display-wide text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.1]">
+            Quer ver com um imóvel seu?
+          </h2>
+          <p className="mt-3 text-[16px] leading-relaxed text-sidebar-muted">
+            Agende uma demonstração e mostramos a consulta, a ficha e o monitoramento com um caso real do seu escritório.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <Link
+            to="/signup"
+            className="inline-flex h-12 items-center justify-center rounded-lg bg-sidebar-primary px-6 text-[15px] font-semibold text-sidebar-primary-foreground transition hover:brightness-110 focus-visible:outline-sidebar-ring"
+          >
+            Criar conta
+          </Link>
+          <a
+            href="mailto:contato@geoterra.app?subject=Solicita%C3%A7%C3%A3o%20de%20demonstra%C3%A7%C3%A3o%20GeoTerra"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-sidebar-border px-6 text-[15px] font-semibold transition hover:bg-sidebar-accent focus-visible:outline-sidebar-ring"
+          >
+            <Mail className="h-4 w-4" aria-hidden="true" /> Pedir demonstração
+          </a>
         </div>
       </div>
     </section>
@@ -375,34 +378,26 @@ function BottomCTA() {
 
 function Header() {
   return (
-    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-        <Link to="/landing" className="flex items-center gap-2.5">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-primary shadow-glow">
-            <TreePine className="h-5 w-5 text-primary-foreground" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight">GeoTerra</div>
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Land Intelligence</div>
-          </div>
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+        <Link to="/landing" aria-label="GeoTerra — início" className="rounded-md">
+          <GeoTerraLogo />
         </Link>
-        <nav className="hidden items-center gap-7 text-sm md:flex">
-          <Link to="/landing" hash="recursos" className="text-muted-foreground transition hover:text-foreground">Recursos</Link>
-          <Link to="/precos" className="text-foreground transition" activeProps={{ className: "text-foreground" }}>Preços</Link>
-          <Link to="/landing" hash="contato" className="text-muted-foreground transition hover:text-foreground">Contato</Link>
+        <nav aria-label="Seções" className="hidden items-center gap-7 text-[14px] md:flex">
+          <Link to="/landing" hash="como-funciona" className="text-muted-foreground transition-colors hover:text-foreground">Como funciona</Link>
+          <Link to="/landing" hash="cruzamentos" className="text-muted-foreground transition-colors hover:text-foreground">Cruzamentos</Link>
+          <Link to="/landing" hash="para-quem" className="text-muted-foreground transition-colors hover:text-foreground">Para quem</Link>
+          <Link to="/precos" aria-current="page" className="font-medium text-foreground">Preços</Link>
         </nav>
-        <div className="flex items-center gap-2">
-          <Link
-            to="/login"
-            className="hidden h-9 items-center rounded-md border border-border bg-card/60 px-4 text-sm font-medium hover:border-primary/50 hover:text-primary sm:inline-flex"
-          >
+        <div className="flex items-center gap-1.5">
+          <Link to="/login" className="inline-flex h-9 items-center rounded-lg px-3.5 text-[14px] font-medium hover:bg-accent">
             Entrar
           </Link>
           <Link
             to="/signup"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-glow hover:opacity-90"
+            className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground transition hover:brightness-110"
           >
-            Criar conta <ArrowRight className="h-3.5 w-3.5" />
+            Criar conta
           </Link>
         </div>
       </div>
@@ -412,18 +407,15 @@ function Header() {
 
 function Footer() {
   return (
-    <footer className="border-t border-border/60 px-6 py-10">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-muted-foreground md:flex-row">
-        <div className="flex items-center gap-2">
-          <TreePine className="h-4 w-4 text-primary" />
-          <span>© {new Date().getFullYear()} GeoTerra — Inteligência Territorial.</span>
-        </div>
-        <div className="flex items-center gap-5">
+    <footer className="border-t border-border">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 text-[13px] text-muted-foreground sm:px-8 md:flex-row md:items-center md:justify-between">
+        <span>© {new Date().getFullYear()} GeoTerra. Inteligência territorial para imóveis rurais.</span>
+        <nav aria-label="Rodapé" className="flex flex-wrap gap-5">
           <Link to="/landing" className="hover:text-foreground">Início</Link>
-          <Link to="/precos" className="hover:text-foreground">Preços</Link>
           <Link to="/login" className="hover:text-foreground">Entrar</Link>
           <Link to="/signup" className="hover:text-foreground">Criar conta</Link>
-        </div>
+          <a href="mailto:contato@geoterra.app" className="hover:text-foreground">contato@geoterra.app</a>
+        </nav>
       </div>
     </footer>
   );
