@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppLayout } from "@/components/AppLayout";
 import {
   useUnifiedAlerts,
@@ -8,7 +8,7 @@ import {
   type UnifiedAlertCategory,
   type UnifiedAlertStatus,
 } from "@/lib/queries";
-import { Bell, AlertTriangle, Eye, Check, FileText, Map as MapIcon, Leaf, ShieldAlert, Filter } from "lucide-react";
+import { Bell, AlertTriangle, AlertOctagon, Info, Eye, Check, FileText, Map as MapIcon, Leaf, ShieldAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -67,6 +67,20 @@ function Alertas() {
     });
   }, [alertas, category, severity, status, propertyId, period]);
 
+  const hasFilter = category !== "all" || severity !== "all" || status !== "all" || propertyId !== "all" || period !== "30";
+  const clearFilters = () => {
+    setCategory("all");
+    setSeverity("all");
+    setStatus("all");
+    setPropertyId("all");
+    setPeriod("30");
+  };
+  const sevCounts = useMemo(() => {
+    const acc = { alta: 0, media: 0, baixa: 0 };
+    for (const a of filtered) if (a.status !== "resolvido") acc[a.severidade] += 1;
+    return acc;
+  }, [filtered]);
+
   const handleStatusChange = async (a: UnifiedAlert, newStatus: UnifiedAlertStatus) => {
     if (a.source_table === "property_diagnostics") {
       toast.info("Diagnósticos são gerados automaticamente pelas regras.");
@@ -81,152 +95,202 @@ function Alertas() {
   };
 
   return (
-    <AppLayout title="Central de Alertas" subtitle="Monitoramento, licenças e diagnósticos críticos consolidados">
-      <div className="p-6 space-y-4">
-        {/* Filters */}
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-muted-foreground mb-3">
-            <Filter className="h-3.5 w-3.5" /> Filtros
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <FilterField label="Tipo">
-              <select value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className="w-full h-9 rounded-md border border-border bg-background px-2 text-xs">
+    <AppLayout title="Alertas" subtitle="Monitoramento, licenças e diagnósticos críticos">
+      <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
+        {/* Resumo por gravidade (atalho de filtro) */}
+        <div role="group" aria-label="Filtrar por gravidade" className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-border bg-border shadow-card">
+          {SEV_META.map((s) => {
+            const active = severity === s.value;
+            return (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSeverity(active ? "all" : s.value)}
+                className={cn("flex items-center gap-3 bg-card px-4 py-3.5 text-left transition-colors sm:px-5", active ? "bg-accent" : "hover:bg-accent/50")}
+              >
+                <s.Icon className={cn("h-4 w-4 shrink-0", s.text)} aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="font-display-wide num block text-[22px] font-semibold leading-none">{sevCounts[s.value]}</span>
+                  <span className="mt-1 block truncate text-[12.5px] text-muted-foreground">Gravidade {s.label.toLowerCase()}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtros */}
+        <section aria-label="Filtros" className="rounded-xl border border-border bg-card p-4 shadow-card">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <FilterField id="f-tipo" label="Tipo">
+              <select id="f-tipo" value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className={selectCls}>
                 <option value="all">Todos os tipos</option>
                 {CATEGORY_OPTIONS.map((c) => (
                   <option key={c.value} value={c.value}>{c.label}</option>
                 ))}
               </select>
             </FilterField>
-            <FilterField label="Severidade">
-              <select value={severity} onChange={(e) => setSeverity(e.target.value as typeof severity)} className="w-full h-9 rounded-md border border-border bg-background px-2 text-xs">
+            <FilterField id="f-sev" label="Gravidade">
+              <select id="f-sev" value={severity} onChange={(e) => setSeverity(e.target.value as typeof severity)} className={selectCls}>
                 <option value="all">Todas</option>
                 {SEV_OPTIONS.map((s) => (
                   <option key={s.value} value={s.value}>{s.label}</option>
                 ))}
               </select>
             </FilterField>
-            <FilterField label="Status">
-              <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="w-full h-9 rounded-md border border-border bg-background px-2 text-xs">
+            <FilterField id="f-status" label="Status">
+              <select id="f-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={selectCls}>
                 <option value="all">Todos</option>
                 {STATUS_OPTIONS.map((s) => (
                   <option key={s.value} value={s.value}>{s.label}</option>
                 ))}
               </select>
             </FilterField>
-            <FilterField label="Imóvel">
-              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className="w-full h-9 rounded-md border border-border bg-background px-2 text-xs">
+            <FilterField id="f-imovel" label="Imóvel">
+              <select id="f-imovel" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={selectCls}>
                 <option value="all">Todos</option>
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
             </FilterField>
-            <FilterField label="Período">
-              <select value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} className="w-full h-9 rounded-md border border-border bg-background px-2 text-xs">
+            <FilterField id="f-periodo" label="Período">
+              <select id="f-periodo" value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} className={selectCls}>
                 {PERIOD_OPTIONS.map((p) => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
               </select>
             </FilterField>
           </div>
-          <div className="mt-3 text-[11px] text-muted-foreground">
-            {filtered.length} alerta{filtered.length !== 1 ? "s" : ""} • {alertas.length} no total
+          <div className="mt-3 flex items-center justify-between text-[12.5px] text-muted-foreground">
+            <span aria-live="polite">
+              <span className="num font-semibold text-foreground">{filtered.length}</span> de{" "}
+              <span className="num">{alertas.length}</span> alerta{alertas.length !== 1 ? "s" : ""}
+            </span>
+            {hasFilter && (
+              <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-primary hover:bg-accent">
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> Limpar filtros
+              </button>
+            )}
           </div>
-        </div>
+        </section>
 
-        {/* List */}
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
+        {/* Lista */}
+        <section aria-label="Alertas" className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
           {isLoading ? (
-            <div className="p-10 text-center text-sm text-muted-foreground">Carregando…</div>
+            <div className="px-6 py-14 text-center text-[13.5px] text-muted-foreground">Carregando alertas…</div>
+          ) : alertas.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+              <Bell className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+              <div>
+                <p className="text-[14.5px] font-medium">Nenhum alerta por enquanto</p>
+                <p className="mx-auto mt-1 max-w-md text-[13.5px] text-muted-foreground">
+                  Os alertas aparecem aqui quando o monitoramento detecta mudanças nos imóveis, quando uma licença entra na janela de
+                  vencimento ou quando o diagnóstico encontra algo crítico.
+                </p>
+              </div>
+              <Link to="/monitoramento" className="text-[13.5px] font-medium text-primary underline-offset-4 hover:underline">
+                Ligar o monitoramento dos imóveis
+              </Link>
+            </div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-muted-foreground">Sem alertas para os filtros selecionados.</div>
+            <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+              <p className="text-[13.5px] text-muted-foreground">Nenhum alerta com esses filtros.</p>
+              <button type="button" onClick={clearFilters} className="text-[13.5px] font-medium text-primary underline-offset-4 hover:underline">
+                Limpar filtros
+              </button>
+            </div>
           ) : (
             <ul className="divide-y divide-border">
               {filtered.map((a) => {
                 const cat = CATEGORY_OPTIONS.find((c) => c.value === a.category);
-                const Icon = cat?.Icon ?? Bell;
+                const CatIcon = cat?.Icon ?? Bell;
+                const sev = SEV_META.find((x) => x.value === a.severidade) ?? SEV_META[2];
+                const resolved = a.status === "resolvido";
                 return (
-                  <li key={`${a.source_table}-${a.id}`} className="px-5 py-4 flex items-start gap-4 hover:bg-accent/5 transition">
-                    <div className={cn(
-                      "h-9 w-9 rounded-md grid place-items-center shrink-0",
-                      a.severidade === "alta" ? "bg-destructive/15 text-destructive"
-                        : a.severidade === "media" ? "bg-warning/15 text-warning"
-                        : "bg-success/15 text-success"
-                    )}>
-                      {a.severidade === "baixa" ? <Icon className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold">{a.title}</span>
-                        <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider rounded border border-border bg-muted/30 px-1.5 py-0.5">
-                          <Icon className="h-2.5 w-2.5" />
-                          {cat?.label ?? a.category}
-                        </span>
-                        <StatusBadge status={a.status} />
-                      </div>
-                      {a.property_name && (
-                        <div className="text-xs text-muted-foreground mt-0.5">{a.property_name}</div>
-                      )}
-                      {a.description && (
-                        <p className="text-xs text-foreground/80 mt-1.5">{a.description}</p>
-                      )}
-                    </div>
-                    <div className="flex flex-col items-end gap-2 shrink-0">
-                      <div className="text-[11px] text-muted-foreground font-mono whitespace-nowrap">
-                        {new Date(a.date).toLocaleDateString("pt-BR")}
-                      </div>
-                      {a.source_table !== "property_diagnostics" && (
-                        <div className="flex items-center gap-1">
-                          {a.status !== "visualizado" && a.status !== "resolvido" && (
-                            <button
-                              onClick={() => handleStatusChange(a, "visualizado")}
-                              title="Marcar como visualizado"
-                              className="inline-flex items-center gap-1 px-2 h-7 rounded border border-border text-[11px] hover:bg-accent/10"
-                            >
-                              <Eye className="h-3 w-3" /> Visto
-                            </button>
-                          )}
-                          {a.status !== "resolvido" && (
-                            <button
-                              onClick={() => handleStatusChange(a, "resolvido")}
-                              title="Marcar como resolvido"
-                              className="inline-flex items-center gap-1 px-2 h-7 rounded border border-success/40 bg-success/10 text-success text-[11px] hover:bg-success/20"
-                            >
-                              <Check className="h-3 w-3" /> Resolver
-                            </button>
-                          )}
+                  <li
+                    key={`${a.source_table}-${a.id}`}
+                    className={cn("flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start", resolved && "opacity-70")}
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <sev.Icon className={cn("mt-0.5 h-4 w-4 shrink-0", sev.text)} aria-label={`Gravidade ${sev.label.toLowerCase()}`} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[14px] font-semibold leading-snug">{a.title}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <CatIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                            {cat?.label ?? a.category}
+                          </span>
+                          {a.property_name && <span className="font-medium text-foreground/80">{a.property_name}</span>}
+                          <time dateTime={a.date} className="num">{new Date(a.date).toLocaleDateString("pt-BR")}</time>
+                          <StatusBadge status={a.status} />
                         </div>
-                      )}
+                        {a.description && <p className="mt-1.5 max-w-3xl text-[13px] leading-relaxed text-foreground/80">{a.description}</p>}
+                      </div>
                     </div>
+                    {a.source_table !== "property_diagnostics" ? (
+                      !resolved && (
+                        <div className="flex shrink-0 items-center gap-1.5 pl-7 sm:pl-0">
+                          {a.status !== "visualizado" && (
+                            <button
+                              type="button"
+                              onClick={() => handleStatusChange(a, "visualizado")}
+                              aria-label={`Marcar "${a.title}" como visto`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-[12.5px] font-medium hover:bg-accent"
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Marcar visto
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(a, "resolvido")}
+                            aria-label={`Marcar "${a.title}" como resolvido`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[12.5px] font-semibold text-primary-foreground hover:brightness-110"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" /> Resolver
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      <span className="shrink-0 pl-7 text-[12px] text-muted-foreground sm:pl-0">Gerado pelo diagnóstico</span>
+                    )}
                   </li>
                 );
               })}
             </ul>
           )}
-        </div>
+        </section>
       </div>
     </AppLayout>
   );
 }
 
-function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+const SEV_META = [
+  { value: "alta", label: "Alta", Icon: AlertOctagon, text: "text-destructive" },
+  { value: "media", label: "Média", Icon: AlertTriangle, text: "text-warning" },
+  { value: "baixa", label: "Baixa", Icon: Info, text: "text-info" },
+] as const;
+
+const selectCls =
+  "h-9 w-full rounded-md border border-input bg-background px-2.5 text-[13px] focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20";
+
+function FilterField({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <label className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</label>
+      <label htmlFor={id} className="text-[12.5px] font-medium text-muted-foreground">
+        {label}
+      </label>
       {children}
     </div>
   );
 }
 
 function StatusBadge({ status }: { status: UnifiedAlertStatus }) {
-  const map: Record<UnifiedAlertStatus, string> = {
-    novo: "border-info/40 bg-info/10 text-info",
-    visualizado: "border-warning/40 bg-warning/10 text-warning",
-    resolvido: "border-success/40 bg-success/10 text-success",
+  const map: Record<UnifiedAlertStatus, { label: string; cls: string }> = {
+    novo: { label: "Novo", cls: "border-info/30 bg-info/10 text-info" },
+    visualizado: { label: "Visto", cls: "border-border bg-muted text-muted-foreground" },
+    resolvido: { label: "Resolvido", cls: "border-success/30 bg-success/10 text-success" },
   };
-  return (
-    <span className={cn("text-[10px] uppercase tracking-wider rounded border px-1.5 py-0.5", map[status])}>
-      {status}
-    </span>
-  );
+  const s = map[status];
+  return <span className={cn("rounded-full border px-2 py-px text-[11.5px] font-medium", s.cls)}>{s.label}</span>;
 }
