@@ -75,6 +75,10 @@ UPDATE public.data_layers SET kind = CASE layer_type::text
     ELSE 'outros' END
 WHERE kind IS NULL;
 
+ALTER TABLE public.data_layers
+  ADD COLUMN IF NOT EXISTS feature_count int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS extent jsonb;
+
 ALTER TABLE public.data_layers ALTER COLUMN kind SET DEFAULT 'outros';
 ALTER TABLE public.data_layers ALTER COLUMN kind SET NOT NULL;
 DO $$ BEGIN
@@ -1074,6 +1078,24 @@ END $$;
 REVOKE ALL ON FUNCTION public.refresh_property_intel(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.refresh_property_intel(uuid) TO authenticated, service_role;
 
+-- ---------- estatísticas da camada (contagem e extensão) ---------------
+CREATE OR REPLACE FUNCTION public.refresh_layer_stats(_layer_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE e geometry; n int;
+BEGIN
+  SELECT count(*), ST_SetSRID(ST_Extent(geometry)::geometry, 4326) INTO n, e
+  FROM public.data_layer_features WHERE layer_id = _layer_id;
+  UPDATE public.data_layers SET feature_count = COALESCE(n, 0),
+    extent = CASE WHEN e IS NULL THEN NULL
+                  ELSE jsonb_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e)) END
+  WHERE id = _layer_id;
+END $$;
+REVOKE ALL ON FUNCTION public.refresh_layer_stats(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.refresh_layer_stats(uuid) TO service_role;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT id FROM public.data_layers LOOP PERFORM public.refresh_layer_stats(r.id); END LOOP;
+END $$;
+
 -- ---------- fim de importação (substitui o trabalho da edge function) -----
 CREATE OR REPLACE FUNCTION public.finalize_layer_import(_job_id uuid)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
@@ -1084,6 +1106,7 @@ BEGIN
   IF NOT FOUND OR j.layer_id IS NULL THEN RAISE EXCEPTION 'Execução sem camada'; END IF;
   SELECT kind INTO k FROM public.data_layers WHERE id = j.layer_id;
   SELECT count(*) INTO n_feat FROM public.data_layer_features WHERE layer_id = j.layer_id;
+  PERFORM public.refresh_layer_stats(j.layer_id);
   IF k = 'car' THEN n_link := public.link_car_features_to_properties(j.layer_id); END IF;
   UPDATE public.data_layers SET last_sync_at = now(), status = 'ativa' WHERE id = j.layer_id;
   BEGIN
