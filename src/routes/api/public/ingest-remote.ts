@@ -613,10 +613,11 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
   const failedTotal = (job.failed_features ?? 0) + failed;
   const totalTxt = job.total_features ? `/${job.total_features.toLocaleString("pt-BR")}` : "";
   const cellTxt = typeof body.label === "string" ? ` · quadrícula ${shortText(body.label, 20)}` : "";
-  if (ins.inserted > 0 || offset === 0) {
+  if (ins.inserted > 0 || offset === 0 || failed > 0) {
+    const errTxt = ins.lastError ? ` Último erro ao gravar: ${shortText(ins.lastError, 160)}` : "";
     await admin.from("integration_jobs").update({
       processed_features: processed, remote_offset: processed, failed_features: failedTotal,
-      log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${cellTxt}.`,
+      log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${cellTxt}.${errTxt}`,
     }).eq("id", job.id);
   }
   void started;
