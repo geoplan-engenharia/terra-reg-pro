@@ -101,8 +101,20 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
           const { data: lyr } = await admin.from("data_layers").select("last_sync_at,updated_at").eq("id", job.layer_id).maybeSingle();
           const vt = Date.parse(lyr?.last_sync_at ?? lyr?.updated_at ?? "");
           const version = Number.isFinite(vt) ? Math.floor(vt / 1000).toString(36) : "0";
+          // um tile problemático (lento demais, grande demais) não pode travar a geração toda:
+          // fica registrado e o mapa gera esse recorte na hora, se alguém pedir
+          const failures: string[] = [];
           const one = async (idx: number): Promise<number> => {
             const t = tileAt(ranges, idx)!;
+            try {
+              return await oneTile(t);
+            } catch (err) {
+              const m = err instanceof Error ? err.message : JSON.stringify(err);
+              failures.push(`z${t.z}/${t.x}/${t.y}: ${String(m).slice(0, 140)}`);
+              return 0;
+            }
+          };
+          const oneTile = async (t: { z: number; x: number; y: number }): Promise<number> => {
             // Usa o cliente do super admin: gera também camadas ocultas.
             const { data, error } = await user.rpc("get_vector_tile_bin", { _layer_id: job.layer_id, _z: t.z, _x: t.x, _y: t.y });
             if (error) throw new Error(`z${t.z}/${t.x}/${t.y}: ${error.message}`);
@@ -112,7 +124,7 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
             const { error: upErr } = await bucket.upload(`${job.layer_id}/v${version}/${t.z}/${t.x}/${t.y}.pbf`, bytes, {
               contentType: "application/x-protobuf", upsert: true,
             });
-            if (upErr) throw new Error(upErr.message);
+            if (upErr) throw new Error(`upload (${bytes.length} B): ${upErr.message ?? JSON.stringify(upErr)}`);
             return 1;
           };
 
@@ -127,7 +139,8 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
           const finished = done >= total;
           await admin.from("integration_jobs")
             .update({ tiles_status: finished ? "concluido" : "parcial", tiles_done: done, tiles_saved: saved }).eq("id", job.id);
-          return json({ done, total, saved, finished });
+          if (failures.length) console.warn("pregenerate-tiles: falhas", failures);
+          return json({ done, total, saved, finished, failed: failures.length, failures: failures.slice(0, 5) });
         } catch (e) {
           await admin.from("integration_jobs").update({ tiles_status: "parcial" }).eq("id", job.id);
           console.error("pregenerate-tiles", e);
