@@ -471,6 +471,20 @@ export function MapaInterativo() {
       push(`ERRO src=${e.sourceId ?? "-"} st=${e.error?.status ?? "-"} ${String(e.error?.message ?? "").slice(0, 160)}`);
     map.on("sourcedata", onData);
     map.on("error", onErr);
+    // Testes isolados de worker (o MapLibre esconde a mensagem real do erro)
+    const testWorker = (label: string, url: string, type: "module" | "classic") => {
+      try {
+        const w = new Worker(url, { type });
+        let done = false;
+        w.onmessage = (ev) => { done = true; push(`${label}: ok (${String(ev.data).slice(0, 20)})`); w.terminate(); };
+        w.onerror = (ev) => { done = true; push(`${label}: ERRO ${ev.message || "(sem mensagem)"} ${String(ev.filename ?? "").slice(-30)}:${ev.lineno ?? ""}`); w.terminate(); };
+        setTimeout(() => { if (!done) { push(`${label}: sem erro em 3s`); w.terminate(); } }, 3000);
+      } catch (err) { push(`${label}: throw ${String(err).slice(0, 120)}`); }
+    };
+    const blobOf = (code: string) => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    testWorker("w-classic-blob", blobOf("postMessage('oi')"), "classic");
+    testWorker("w-module-blob", blobOf("postMessage('oi'); export {};"), "module");
+    testWorker("w-maplibre", maplibregl.getWorkerUrl(), "module");
     const t = setTimeout(async () => {
       const srcs = Object.keys(map.getStyle()?.sources ?? {}).filter((k) => k.startsWith("dl-src-"));
       push(`fontes=${srcs.join(",") || "nenhuma"} camadas=${(map.getStyle()?.layers ?? []).filter((l) => l.id.startsWith("dl-")).length}`);
