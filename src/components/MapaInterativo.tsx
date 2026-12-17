@@ -4,8 +4,24 @@ import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 procura o worker em "./maplibre-gl-worker.mjs" ao lado do bundle, arquivo
 // que o Vite não emite. Sem o worker nenhuma camada vetorial (CAR, SIGEF...) é baixada.
+// O script é baixado e servido ao worker como Blob (text/javascript), o que independe do
+// tipo MIME com que o servidor entrega arquivos .mjs.
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-if (typeof window !== "undefined") maplibregl.setWorkerUrl(maplibreWorkerUrl);
+let workerInfo = "";
+const workerReady: Promise<void> =
+  typeof window === "undefined"
+    ? Promise.resolve()
+    : fetch(maplibreWorkerUrl)
+        .then(async (r) => {
+          workerInfo = `${r.status} ${r.headers.get("content-type") ?? "-"}`;
+          if (!r.ok) throw new Error(`worker ${r.status}`);
+          const code = await r.text();
+          maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+        })
+        .catch((e) => {
+          workerInfo += ` falhou: ${String(e).slice(0, 80)}`;
+          maplibregl.setWorkerUrl(maplibreWorkerUrl);
+        });
 import { useProperties } from "@/lib/queries";
 import type { RuralProperty } from "@/lib/types";
 import { ImovelPanel } from "./ImovelPanel";
@@ -192,8 +208,10 @@ export function MapaInterativo() {
   }, []);
 
   // Init map once
+  const [workerOk, setWorkerOk] = useState(false);
+  useEffect(() => { let alive = true; workerReady.then(() => { if (alive) setWorkerOk(true); }); return () => { alive = false; }; }, []);
   useEffect(() => {
-    if (!hostRef.current || mapRef.current) return;
+    if (!workerOk || !hostRef.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: hostRef.current,
       style: buildStyle(basemap),
@@ -282,7 +300,7 @@ export function MapaInterativo() {
     setMapObj(map);
     return () => { map.remove(); mapRef.current = null; setMapObj(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workerOk]);
 
   // Basemap change
   const firstBasemap = useRef(true);
@@ -444,7 +462,7 @@ export function MapaInterativo() {
     if (new URLSearchParams(window.location.search).get("debug") !== "tiles") return;
     const lines: string[] = [];
     const push = (t: string) => { lines.push(`${new Date().toISOString().slice(11, 19)} ${t}`); setTileDebug([...lines.slice(-25)]); };
-    push(`worker=${maplibregl.getWorkerUrl?.() ?? "?"} token=${tileTokenRef.current ? "sim" : "nao"} zoom=${map.getZoom().toFixed(1)}`);
+    push(`worker=${(maplibregl.getWorkerUrl?.() ?? "?").slice(0, 40)} (${workerInfo}) token=${tileTokenRef.current ? "sim" : "nao"} zoom=${map.getZoom().toFixed(1)}`);
     let loaded = 0;
     const onData = (e: { sourceId?: string; tile?: unknown; isSourceLoaded?: boolean }) => {
       if (e.sourceId?.startsWith("dl-src-") && e.tile) { loaded++; if (loaded <= 3 || loaded % 20 === 0) push(`tile ok #${loaded} ${e.sourceId.slice(7, 15)}`); }
