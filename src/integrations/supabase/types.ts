@@ -27,6 +27,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -72,6 +73,7 @@ export type Database = {
           result_summary: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data_source_key?: string | null
@@ -123,14 +125,15 @@ export type Database = {
           geometry: unknown
           geometry_3857: unknown
           geometry_3857_low: unknown
-          geometry_geojson: Json
+          geometry_geojson: NonNullable<Json>
           id: string
           layer_id: string
           municipality: string | null
-          properties_json: Json
+          properties_json: NonNullable<Json>
           source_updated_at: string | null
           uf: string | null
         }
+        ComputedFields: never
         Insert: {
           area_ha?: number | null
           bbox_max_lat?: number | null
@@ -144,11 +147,11 @@ export type Database = {
           geometry?: unknown
           geometry_3857?: unknown
           geometry_3857_low?: unknown
-          geometry_geojson: Json
+          geometry_geojson: NonNullable<Json>
           id?: string
           layer_id: string
           municipality?: string | null
-          properties_json?: Json
+          properties_json?: NonNullable<Json>
           source_updated_at?: string | null
           uf?: string | null
         }
@@ -165,11 +168,11 @@ export type Database = {
           geometry?: unknown
           geometry_3857?: unknown
           geometry_3857_low?: unknown
-          geometry_geojson?: Json
+          geometry_geojson?: NonNullable<Json>
           id?: string
           layer_id?: string
           municipality?: string | null
-          properties_json?: Json
+          properties_json?: NonNullable<Json>
           source_updated_at?: string | null
           uf?: string | null
         }
@@ -189,6 +192,7 @@ export type Database = {
           geom: unknown
           layer_id: string
         }
+        ComputedFields: never
         Insert: {
           feature_id: string
           geom: unknown
@@ -224,6 +228,7 @@ export type Database = {
           updated_at: string
           visible_to_users: boolean
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -272,6 +277,7 @@ export type Database = {
           update_frequency: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           config?: Json | null
@@ -311,7 +317,7 @@ export type Database = {
       diagnostic_rules: {
         Row: {
           category: Database["public"]["Enums"]["rule_category"]
-          condition_json: Json
+          condition_json: NonNullable<Json>
           created_at: string
           description: string | null
           id: string
@@ -323,9 +329,10 @@ export type Database = {
           severity: Database["public"]["Enums"]["severidade"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category: Database["public"]["Enums"]["rule_category"]
-          condition_json?: Json
+          condition_json?: NonNullable<Json>
           created_at?: string
           description?: string | null
           id?: string
@@ -339,7 +346,7 @@ export type Database = {
         }
         Update: {
           category?: Database["public"]["Enums"]["rule_category"]
-          condition_json?: Json
+          condition_json?: NonNullable<Json>
           created_at?: string
           description?: string | null
           id?: string
@@ -375,6 +382,7 @@ export type Database = {
           property_id: string
           raw_payload: Json | null
         }
+        ComputedFields: never
         Insert: {
           analyzed_at?: string
           desmatamento_area_ha?: number | null
@@ -439,6 +447,7 @@ export type Database = {
           status: Database["public"]["Enums"]["license_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attachment_name?: string | null
           attachment_uploaded_at?: string | null
@@ -531,6 +540,7 @@ export type Database = {
           uf: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -597,7 +607,7 @@ export type Database = {
       }
       integration_providers: {
         Row: {
-          config: Json
+          config: NonNullable<Json>
           created_at: string
           data_source_key: string | null
           default_color: string
@@ -610,8 +620,9 @@ export type Database = {
           status: Database["public"]["Enums"]["integration_provider_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           data_source_key?: string | null
           default_color?: string
@@ -625,7 +636,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           data_source_key?: string | null
           default_color?: string
@@ -649,6 +660,7 @@ export type Database = {
           status: Database["public"]["Enums"]["alert_status"]
           triggered_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           kind: Database["public"]["Enums"]["license_alert_kind"]
@@ -697,6 +709,7 @@ export type Database = {
           status: Database["public"]["Enums"]["alert_status"]
           title: string
         }
+        ComputedFields: never
         Insert: {
           alert_date?: string
           alert_type: string
@@ -754,6 +767,7 @@ export type Database = {
           status: Database["public"]["Enums"]["invite_status"]
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -798,6 +812,7 @@ export type Database = {
           organization_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           has_created_client?: boolean
@@ -835,6 +850,7 @@ export type Database = {
           status: Database["public"]["Enums"]["subscription_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           billing_cycle?: Database["public"]["Enums"]["billing_cycle"]
           created_at?: string
@@ -877,6 +893,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -904,6 +921,7 @@ export type Database = {
           organization_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -946,6 +964,7 @@ export type Database = {
           severidade: Database["public"]["Enums"]["severidade"]
           title: string
         }
+        ComputedFields: never
         Insert: {
           description?: string | null
           generated_at?: string
@@ -989,16 +1008,17 @@ export type Database = {
         Row: {
           bbox: Json | null
           created_at: string
-          geojson: Json
+          geojson: NonNullable<Json>
           id: string
           organization_id: string
           property_id: string
           source: string | null
         }
+        ComputedFields: never
         Insert: {
           bbox?: Json | null
           created_at?: string
-          geojson: Json
+          geojson: NonNullable<Json>
           id?: string
           organization_id: string
           property_id: string
@@ -1007,7 +1027,7 @@ export type Database = {
         Update: {
           bbox?: Json | null
           created_at?: string
-          geojson?: Json
+          geojson?: NonNullable<Json>
           id?: string
           organization_id?: string
           property_id?: string
@@ -1044,6 +1064,7 @@ export type Database = {
           property_id: string
           raw_payload: Json | null
         }
+        ComputedFields: never
         Insert: {
           cartorio_name?: string | null
           created_at?: string
@@ -1116,6 +1137,7 @@ export type Database = {
           uf: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           area_ha?: number | null
           car_code?: string | null
@@ -1203,6 +1225,7 @@ export type Database = {
           severidade: Database["public"]["Enums"]["severidade"]
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data?: Json | null
@@ -1252,6 +1275,7 @@ export type Database = {
           status: string
           triggered_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data_source_key: string
@@ -1286,6 +1310,7 @@ export type Database = {
           srid: number
           srtext: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_name?: string | null
           auth_srid?: number | null
@@ -1320,6 +1345,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           can_export_reports?: boolean
           can_use_custom_rules?: boolean
@@ -1369,6 +1395,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1403,6 +1430,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1439,6 +1467,7 @@ export type Database = {
           srid: number | null
           type: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       geometry_columns: {
@@ -1451,6 +1480,7 @@ export type Database = {
           srid: number | null
           type: string | null
         }
+        ComputedFields: never
         Insert: {
           coord_dimension?: number | null
           f_geometry_column?: unknown
@@ -1485,8 +1515,14 @@ export type Database = {
         Args: { col: string; tbl: unknown }
         Returns: unknown
       }
-      _postgis_pgsql_version: { Args: never; Returns: string }
-      _postgis_scripts_pgsql_version: { Args: never; Returns: string }
+      _postgis_pgsql_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      _postgis_scripts_pgsql_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       _postgis_selectivity: {
         Args: { att_name: string; geom: unknown; mode?: string; tbl: unknown }
         Returns: number
@@ -1606,7 +1642,7 @@ export type Database = {
           }
       admin_organization_details: { Args: { _org_id: string }; Returns: Json }
       admin_organizations_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           billing_cycle: Database["public"]["Enums"]["billing_cycle"]
           created_at: string
@@ -1621,9 +1657,12 @@ export type Database = {
           users_count: number
         }[]
       }
-      admin_platform_overview: { Args: never; Returns: Json }
+      admin_platform_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_users_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           email: string
@@ -1635,8 +1674,11 @@ export type Database = {
           roles: string[]
         }[]
       }
-      current_org_id: { Args: never; Returns: string }
-      disablelongtransactions: { Args: never; Returns: string }
+      current_org_id: { Args: Record<PropertyKey, never>; Returns: string }
+      disablelongtransactions: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       dropgeometrycolumn:
         | {
             Args: {
@@ -1667,7 +1709,10 @@ export type Database = {
           }
         | { Args: { schema_name: string; table_name: string }; Returns: string }
         | { Args: { table_name: string }; Returns: string }
-      enablelongtransactions: { Args: never; Returns: string }
+      enablelongtransactions: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
       geojson_bbox: { Args: { geom: Json }; Returns: number[] }
       geometry: { Args: { "": string }; Returns: unknown }
@@ -1783,11 +1828,11 @@ export type Database = {
           geometry: unknown
           geometry_3857: unknown
           geometry_3857_low: unknown
-          geometry_geojson: Json
+          geometry_geojson: NonNullable<Json>
           id: string
           layer_id: string
           municipality: string | null
-          properties_json: Json
+          properties_json: NonNullable<Json>
           source_updated_at: string | null
           uf: string | null
         }[]
@@ -1828,11 +1873,11 @@ export type Database = {
           geometry: unknown
           geometry_3857: unknown
           geometry_3857_low: unknown
-          geometry_geojson: Json
+          geometry_geojson: NonNullable<Json>
           id: string
           layer_id: string
           municipality: string | null
-          properties_json: Json
+          properties_json: NonNullable<Json>
           source_updated_at: string | null
           uf: string | null
         }[]
@@ -1856,7 +1901,7 @@ export type Database = {
         Args: { _layer_id: string; _x: number; _y: number; _z: number }
         Returns: string
       }
-      gettransactionid: { Args: never; Returns: unknown }
+      gettransactionid: { Args: Record<PropertyKey, never>; Returns: unknown }
       has_any_role: {
         Args: {
           _roles: Database["public"]["Enums"]["app_role"][]
@@ -1881,7 +1926,10 @@ export type Database = {
         Args: { _layer_id: string }
         Returns: number
       }
-      longtransactionsenabled: { Args: never; Returns: boolean }
+      longtransactionsenabled: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
@@ -1897,21 +1945,60 @@ export type Database = {
         Args: { geomcolumn: string; geomschema: string; geomtable: string }
         Returns: string
       }
-      postgis_extensions_upgrade: { Args: never; Returns: string }
-      postgis_full_version: { Args: never; Returns: string }
-      postgis_geos_version: { Args: never; Returns: string }
-      postgis_lib_build_date: { Args: never; Returns: string }
-      postgis_lib_revision: { Args: never; Returns: string }
-      postgis_lib_version: { Args: never; Returns: string }
-      postgis_libjson_version: { Args: never; Returns: string }
-      postgis_liblwgeom_version: { Args: never; Returns: string }
-      postgis_libprotobuf_version: { Args: never; Returns: string }
-      postgis_libxml_version: { Args: never; Returns: string }
-      postgis_proj_version: { Args: never; Returns: string }
-      postgis_scripts_build_date: { Args: never; Returns: string }
-      postgis_scripts_installed: { Args: never; Returns: string }
-      postgis_scripts_released: { Args: never; Returns: string }
-      postgis_svn_version: { Args: never; Returns: string }
+      postgis_extensions_upgrade: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_full_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_geos_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_build_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_revision: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_version: { Args: Record<PropertyKey, never>; Returns: string }
+      postgis_libjson_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_liblwgeom_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_libprotobuf_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_libxml_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_proj_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_build_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_installed: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_released: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_svn_version: { Args: Record<PropertyKey, never>; Returns: string }
       postgis_type_name: {
         Args: {
           coord_dimension: number
@@ -1920,8 +2007,11 @@ export type Database = {
         }
         Returns: string
       }
-      postgis_version: { Args: never; Returns: string }
-      postgis_wagyu_version: { Args: never; Returns: string }
+      postgis_version: { Args: Record<PropertyKey, never>; Returns: string }
+      postgis_wagyu_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       refresh_license_alerts: {
         Args: { _license_id: string }
         Returns: undefined
