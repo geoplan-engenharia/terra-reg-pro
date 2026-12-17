@@ -9,6 +9,8 @@ import { createClient } from "@supabase/supabase-js";
 // Exige Bearer de um super admin (verificado no próprio handler).
 
 const Z_MIN = 5, Z_MAX = 12, R = 20037508.342789244;
+// o mapa não pede os níveis 8–9 (pontos até o 7, polígonos a partir do 10)
+const SKIP_Z = new Set([8, 9]);
 const TIME_BUDGET_MS = 20_000, CONCURRENCY = 6;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -18,6 +20,7 @@ type Range = { z: number; x0: number; x1: number; y0: number; y1: number; count:
 function tileRanges(e: Ext): Range[] {
   const out: Range[] = [];
   for (let z = Z_MIN; z <= Z_MAX; z++) {
+    if (SKIP_Z.has(z)) continue;
     const n = 2 ** z;
     const tx = (X: number) => Math.min(n - 1, Math.max(0, Math.floor(((X + R) / (2 * R)) * n)));
     const ty = (Y: number) => Math.min(n - 1, Math.max(0, Math.floor(((R - Y) / (2 * R)) * n)));

@@ -29,6 +29,8 @@ import { toast } from "sonner";
 import { MapTools, type ToolMode } from "./MapTools";
 
 const LAYER_PREFS_KEY = "geoterra:active-layers";
+/** Nível a partir do qual as camadas aparecem como polígonos (abaixo, pontos agregados). */
+const POLY_MIN_ZOOM = 10;
 const BASEMAP_PREFS_KEY = "geoterra:basemap";
 
 type BasemapId = "satellite" | "hybrid" | "streets" | "topo";
@@ -218,7 +220,7 @@ export function MapaInterativo() {
     // Falha ao baixar tiles das camadas: avisa uma vez por motivo (antes ficava mudo)
     const tileErrSeen = new Set<string>();
     map.on("error", (ev: { error?: { status?: number; message?: string; url?: string }; sourceId?: string }) => {
-      const isTile = ev.sourceId?.startsWith("dl-src-") || (ev.error?.url ?? "").includes("/api/public/vector-tile");
+      const isTile = ev.sourceId?.startsWith("dl-src-") || ev.sourceId?.startsWith("dl-pts-src-") || (ev.error?.url ?? "").includes("/api/public/vector-tile");
       if (!isTile) return;
       const st = ev.error?.status ?? 0;
       const key = String(st || ev.error?.message || "erro");
@@ -306,40 +308,43 @@ export function MapaInterativo() {
       if (m && !wanted.has(m[1])) map.removeLayer(l.id);
     }
     for (const id of Object.keys(map.getStyle().sources ?? {})) {
-      const m = /^dl-src-(.+)$/.exec(id);
+      const m = /^dl-(?:pts-)?src-(.+)$/.exec(id);
       if (m && !wanted.has(m[1])) map.removeSource(id);
     }
     const before = map.getLayer("props-circle") ? "props-circle" : undefined;
     for (const l of activeLayersList) {
       const src = `dl-src-${l.id}`;
       if (!map.getSource(src)) {
-        // maxzoom 12: acima disso o MapLibre amplia o tile do nível 12 (que já traz a geometria
-        // completa) em vez de pedir tiles novos. São os mesmos níveis pré-gerados (5–12), então
-        // ao aproximar nada mais é baixado e o mapa responde na hora.
-        map.addSource(src, { type: "vector", tiles: [tileUrl(l)], minzoom: 2, maxzoom: 12 });
+        // Duas fontes por camada (como o GeoMart): pontos agregados nos níveis 2–7 (ampliados
+        // até o 10) e polígonos nos níveis 10–12. Os níveis 8–9 nunca são pedidos: num estado
+        // como o PR (550 mil imóveis) cada tile desses passaria de 1 MB e levaria ~20 s.
+        // Acima do 12 o MapLibre amplia o tile do 12, que já traz a geometria completa.
+        const ptsSrc = `dl-pts-src-${l.id}`;
+        if (!map.getSource(ptsSrc)) map.addSource(ptsSrc, { type: "vector", tiles: [tileUrl(l)], minzoom: 2, maxzoom: 7 });
+        map.addSource(src, { type: "vector", tiles: [tileUrl(l)], minzoom: POLY_MIN_ZOOM, maxzoom: 12 });
         map.addLayer({
-          id: `dl-pts-${l.id}`, type: "circle", source: src, "source-layer": "points", maxzoom: 8,
+          id: `dl-pts-${l.id}`, type: "circle", source: ptsSrc, "source-layer": "points", maxzoom: POLY_MIN_ZOOM,
           paint: {
             "circle-color": l.color,
             "circle-opacity": 0.75,
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 2.5],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 2.5, 10, 3.5],
           },
         }, before);
         map.addLayer({
-          id: `dl-fill-${l.id}`, type: "fill", source: src, "source-layer": "features", minzoom: 8,
-          paint: { "fill-color": l.color, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.28, 14, 0.18] },
+          id: `dl-fill-${l.id}`, type: "fill", source: src, "source-layer": "features", minzoom: POLY_MIN_ZOOM,
+          paint: { "fill-color": l.color, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.28, 14, 0.18] },
         }, before);
         map.addLayer({
-          id: `dl-line-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
-          paint: { "line-color": l.color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.5, 13, 1, 17, 1.8] },
+          id: `dl-line-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: POLY_MIN_ZOOM,
+          paint: { "line-color": l.color, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.5, 13, 1, 17, 1.8] },
         }, before);
         map.addLayer({
-          id: `dl-hl-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
+          id: `dl-hl-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: POLY_MIN_ZOOM,
           filter: ["in", ["get", "id"], ["literal", [""]]],
           paint: { "line-color": "#facc15", "line-width": 2.5, "line-dasharray": [2, 1] },
         }, before);
         map.addLayer({
-          id: `dl-sel-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
+          id: `dl-sel-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: POLY_MIN_ZOOM,
           filter: ["==", ["get", "id"], ""],
           paint: { "line-color": "#ffffff", "line-width": 3 },
         }, before);
