@@ -476,7 +476,7 @@ export function MapaInterativo() {
       try {
         const w = new Worker(url, { type });
         let done = false;
-        w.onmessage = (ev) => { done = true; push(`${label}: ok (${String(ev.data).slice(0, 20)})`); w.terminate(); };
+        w.onmessage = (ev) => { done = true; push(`${label}: ${String(ev.data).slice(0, 300)}`); w.terminate(); };
         w.onerror = (ev) => { done = true; push(`${label}: ERRO ${ev.message || "(sem mensagem)"} ${String(ev.filename ?? "").slice(-30)}:${ev.lineno ?? ""}`); w.terminate(); };
         setTimeout(() => { if (!done) { push(`${label}: sem erro em 3s`); w.terminate(); } }, 3000);
       } catch (err) { push(`${label}: throw ${String(err).slice(0, 120)}`); }
@@ -485,6 +485,9 @@ export function MapaInterativo() {
     testWorker("w-classic-blob", blobOf("postMessage('oi')"), "classic");
     testWorker("w-module-blob", blobOf("postMessage('oi'); export {};"), "module");
     testWorker("w-maplibre", maplibregl.getWorkerUrl(), "module");
+    const wu = JSON.stringify(maplibregl.getWorkerUrl());
+    testWorker("w-import", blobOf(`import(${wu}).then(() => postMessage('importou'), (e) => postMessage('ERRO ' + (e && (e.stack || e.message) || e)));`), "module");
+    push(`ua=${navigator.userAgent.slice(0, 160)}`);
     const t = setTimeout(async () => {
       const srcs = Object.keys(map.getStyle()?.sources ?? {}).filter((k) => k.startsWith("dl-src-"));
       push(`fontes=${srcs.join(",") || "nenhuma"} camadas=${(map.getStyle()?.layers ?? []).filter((l) => l.id.startsWith("dl-")).length}`);
