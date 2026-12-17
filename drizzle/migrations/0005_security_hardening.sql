@@ -41,7 +41,7 @@ CREATE OR REPLACE FUNCTION public._org_has_access(_org_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT EXISTS (SELECT 1 FROM public.organization_subscriptions s
     WHERE s.organization_id = _org_id
-      AND (s.status::text = 'ativo'
+      AND (s.status::text IN ('ativo', 'vitalicio')
            OR (s.status::text = 'trial' AND (s.expires_at IS NULL OR s.expires_at > now()))))
 $$;
 
