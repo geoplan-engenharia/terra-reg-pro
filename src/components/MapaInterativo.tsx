@@ -201,6 +201,7 @@ export function MapaInterativo() {
       style: buildStyle(basemap),
       center: [-51.9253, -14.235],
       zoom: 4,
+      maxZoom: 21,
       attributionControl: { compact: true },
       canvasContextAttributes: { preserveDrawingBuffer: true },
       // Envia o token do usuário apenas nas URLs dos recortes da própria aplicação.
@@ -312,7 +313,10 @@ export function MapaInterativo() {
     for (const l of activeLayersList) {
       const src = `dl-src-${l.id}`;
       if (!map.getSource(src)) {
-        map.addSource(src, { type: "vector", tiles: [tileUrl(l)], minzoom: 2, maxzoom: 16 });
+        // maxzoom 12: acima disso o MapLibre amplia o tile do nível 12 (que já traz a geometria
+        // completa) em vez de pedir tiles novos. São os mesmos níveis pré-gerados (5–12), então
+        // ao aproximar nada mais é baixado e o mapa responde na hora.
+        map.addSource(src, { type: "vector", tiles: [tileUrl(l)], minzoom: 2, maxzoom: 12 });
         map.addLayer({
           id: `dl-pts-${l.id}`, type: "circle", source: src, "source-layer": "points", maxzoom: 8,
           paint: {
@@ -323,11 +327,11 @@ export function MapaInterativo() {
         }, before);
         map.addLayer({
           id: `dl-fill-${l.id}`, type: "fill", source: src, "source-layer": "features", minzoom: 8,
-          paint: { "fill-color": l.color, "fill-opacity": 0.35 },
+          paint: { "fill-color": l.color, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.28, 14, 0.18] },
         }, before);
         map.addLayer({
           id: `dl-line-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
-          paint: { "line-color": l.color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.4, 14, 1.2] },
+          paint: { "line-color": l.color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.5, 13, 1, 17, 1.8] },
         }, before);
         map.addLayer({
           id: `dl-hl-${l.id}`, type: "line", source: src, "source-layer": "features", minzoom: 8,
