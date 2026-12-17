@@ -40,6 +40,17 @@ const statusBadge: Record<IntegrationJobStatus, { label: string; cls: string; Ic
 function IntegracoesPage() {
   const { data: providers = [], isLoading } = useIntegrationProviders();
   const { data: jobs = [] } = useIntegrationJobs();
+  // execuções que já foram substituídas por uma mais nova do mesmo provedor e UF:
+  // não oferecem "Retomar" (retomar a antiga só refaria trabalho)
+  const supersededJobs = useMemo(() => {
+    const newest = new Map<string, number>();
+    for (const j of jobs) {
+      const k = `${j.provider_id}|${j.uf ?? ""}`;
+      const t = Date.parse(j.created_at);
+      if (!newest.has(k) || t > newest.get(k)!) newest.set(k, t);
+    }
+    return new Set(jobs.filter((j) => Date.parse(j.created_at) < (newest.get(`${j.provider_id}|${j.uf ?? ""}`) ?? 0)).map((j) => j.id));
+  }, [jobs]);
   const upsert = useUpsertProvider();
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const ingest = useUploadAndIngestSicar(setProgress);
@@ -293,7 +304,7 @@ function IntegracoesPage() {
                                 {j.tiles_status === "parcial" || j.tiles_status === "gerando" ? "Continuar tiles" : "Gerar tiles"}
                               </button>
                             )}
-                            {(j.status === "erro" || j.status === "cancelado") && remoteJob && j.layer_id && (j.remote_offset ?? 0) > 0 && (
+                            {(j.status === "erro" || j.status === "cancelado") && remoteJob && j.layer_id && (j.remote_offset ?? 0) > 0 && !supersededJobs.has(j.id) && (
                               <button
                                 onClick={async () => {
                                   setResumeInfo({ jobId: j.id, text: "Retomando..." });
