@@ -595,11 +595,18 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
   let failed = 0;
+  let badSample: string | null = null;
   for (const f of mine) {
     const fid = featureExternalId(f.properties);
     if (seen && fid && seen.has(fid)) continue;
     const geom = normalizeGeometry(f.geometry);
-    if (!geom) { failed++; continue; }
+    if (!geom) {
+      failed++;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const g = f.geometry as any;
+      badSample ??= `geometria recusada: tipo=${g?.type ?? "nula"} início=${JSON.stringify(g?.coordinates ?? null).slice(0, 90)}`;
+      continue;
+    }
     const props = cleanProperties(f.properties, drop);
     rows.push({
       layer_id: job.layer_id, data_source_key: layer.data_source_key, geometry_geojson: geom,
@@ -614,7 +621,8 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
   const totalTxt = job.total_features ? `/${job.total_features.toLocaleString("pt-BR")}` : "";
   const cellTxt = typeof body.label === "string" ? ` · quadrícula ${shortText(body.label, 20)}` : "";
   if (ins.inserted > 0 || offset === 0 || failed > 0) {
-    const errTxt = ins.lastError ? ` Último erro ao gravar: ${shortText(ins.lastError, 160)}` : "";
+    const errTxt = (ins.lastError ? ` Último erro ao gravar: ${shortText(ins.lastError, 160)}` : "")
+      + (badSample ? ` ${badSample}` : "");
     await admin.from("integration_jobs").update({
       processed_features: processed, remote_offset: processed, failed_features: failedTotal,
       log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${cellTxt}.${errTxt}`,
