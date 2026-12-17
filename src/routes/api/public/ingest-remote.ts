@@ -621,7 +621,10 @@ async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) 
   const job = await loadJob(admin, body.job_id);
   if (job.status === "cancelado") throw new IngestError("Importação cancelada pelo usuário", 409);
   await admin.from("integration_jobs").update({ log: "Finalizando: vinculando imóveis e rodando monitoramento..." }).eq("id", job.id);
-  const { data, error } = await user.rpc("finalize_layer_import", { _job_id: job.id });
+  // service role: a rota já exigiu super admin, e camadas grandes (ex.: CAR do PR, 550 mil
+  // imóveis) passam do limite de tempo das consultas do papel "authenticated"
+  void user;
+  const { data, error } = await admin.rpc("finalize_layer_import", { _job_id: job.id });
   if (error) throw new IngestError(`Falha ao finalizar a importação: ${error.message}`, 500);
   return data ?? {};
 }
