@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+// MapLibre 6 procura o worker em "./maplibre-gl-worker.mjs" ao lado do bundle, arquivo
+// que o Vite não emite. Sem o worker nenhuma camada vetorial (CAR, SIGEF...) é baixada.
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+if (typeof window !== "undefined") maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { useProperties } from "@/lib/queries";
 import type { RuralProperty } from "@/lib/types";
 import { ImovelPanel } from "./ImovelPanel";
