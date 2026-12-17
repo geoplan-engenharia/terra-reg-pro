@@ -139,7 +139,10 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
           const finished = done >= total;
           await admin.from("integration_jobs")
             .update({ tiles_status: finished ? "concluido" : "parcial", tiles_done: done, tiles_saved: saved }).eq("id", job.id);
-          if (failures.length) console.warn("pregenerate-tiles: falhas", failures);
+          if (failures.length) {
+            console.warn("pregenerate-tiles: falhas", failures);
+            await admin.from("integration_jobs").update({ log: `Tiles com falha (${failures.length} nesta etapa): ${failures.slice(0, 3).join(" | ")}` }).eq("id", job.id);
+          }
           return json({ done, total, saved, finished, failed: failures.length, failures: failures.slice(0, 5) });
         } catch (e) {
           await admin.from("integration_jobs").update({ tiles_status: "parcial" }).eq("id", job.id);
