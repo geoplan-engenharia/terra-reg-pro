@@ -11,9 +11,9 @@ import { createClient } from "@supabase/supabase-js";
 const Z_MIN = 5, Z_MAX = 12, R = 20037508.342789244;
 // o mapa não pede os níveis 8–10 (pontos até o 7, polígonos a partir do 11)
 const SKIP_Z = new Set([8, 9, 10]);
-// orçamento curto: tiles densos (PR) levam alguns segundos cada e a requisição não pode
-// passar do limite do servidor
-const TIME_BUDGET_MS = 12_000, CONCURRENCY = 4;
+// orçamento curto e 2 por vez: tiles densos (PR) levam alguns segundos cada, a requisição não
+// pode passar do limite do servidor e o banco (instância Tiny) não pode ficar sobrecarregado.
+const TIME_BUDGET_MS = 12_000, CONCURRENCY = 2;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 type Ext = { xmin: number; ymin: number; xmax: number; ymax: number };
