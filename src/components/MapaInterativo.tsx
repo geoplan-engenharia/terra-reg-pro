@@ -208,6 +208,21 @@ export function MapaInterativo() {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "bottom-left");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     map.on("zoomend", () => setZoomLevel(map.getZoom()));
+    // Falha ao baixar tiles das camadas: avisa uma vez por motivo (antes ficava mudo)
+    const tileErrSeen = new Set<string>();
+    map.on("error", (ev: { error?: { status?: number; message?: string }; sourceId?: string }) => {
+      if (!ev.sourceId?.startsWith("dl-src-")) return;
+      const st = ev.error?.status ?? 0;
+      const key = String(st || ev.error?.message || "erro");
+      if (tileErrSeen.has(key)) return;
+      tileErrSeen.add(key);
+      console.warn("[mapa] tile", st, ev.error?.message);
+      const msg = st === 401 ? "Sessão expirada ao carregar a camada. Saia e entre de novo."
+        : st === 402 ? "Assinatura inativa: as camadas do mapa ficam disponíveis com um plano ativo."
+        : st === 404 ? "Esta camada não está disponível para o seu perfil."
+        : `Não foi possível carregar a camada${st ? ` (erro ${st})` : ""}.`;
+      toast.error(msg);
+    });
     map.on("style.load", () => { styleReady.current = true; setStyleVersion((v) => v + 1); });
 
     map.on("click", async (e: maplibregl.MapMouseEvent) => {

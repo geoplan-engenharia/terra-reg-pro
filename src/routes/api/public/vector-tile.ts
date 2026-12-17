@@ -181,10 +181,10 @@ export const Route = createFileRoute("/api/public/vector-tile")({
         // Exige usuário logado antes de qualquer cache.
         const access = await verifyUser(request);
         if (!access) {
-          return new Response("unauthorized", { status: 401, headers: { "Cache-Control": "no-store" } });
+          return new Response("unauthorized", { status: 401, headers: { "Cache-Control": "no-store", "X-Tile-Reason": "auth" } });
         }
         if (!access.paid && !access.sa) {
-          return new Response("payment required", { status: 402, headers: { "Cache-Control": "no-store" } });
+          return new Response("payment required", { status: 402, headers: { "Cache-Control": "no-store", "X-Tile-Reason": "access" } });
         }
         const url = new URL(request.url);
         const z = Number(url.searchParams.get("z"));
