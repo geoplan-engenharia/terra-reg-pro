@@ -9,8 +9,8 @@ import { createClient } from "@supabase/supabase-js";
 // Exige Bearer de um super admin (verificado no próprio handler).
 
 const Z_MIN = 5, Z_MAX = 12, R = 20037508.342789244;
-// o mapa não pede os níveis 8–9 (pontos até o 7, polígonos a partir do 10)
-const SKIP_Z = new Set([8, 9]);
+// o mapa não pede os níveis 8–10 (pontos até o 7, polígonos a partir do 11)
+const SKIP_Z = new Set([8, 9, 10]);
 const TIME_BUDGET_MS = 20_000, CONCURRENCY = 6;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
