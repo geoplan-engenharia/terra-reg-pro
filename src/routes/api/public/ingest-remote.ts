@@ -5,6 +5,7 @@ import {
   checkProviderUrl, buildAllowedHosts, normalizeGeometry, esriGeometryToGeoJSON, areaHa,
   buildDropRegex, cleanProperties, pickMunicipality, pickUf, pickAreaHa, kindGeometryType,
   kindCategory, clampPage, shortText, type RemoteConfig,
+  MUNI_RE, supportsMunicipalPartition,
 } from "@/lib/remote-ingest-core";
 
 // POST /api/public/ingest-remote — importação automática de fontes oficiais (WFS / ArcGIS REST).
@@ -490,12 +491,132 @@ async function actionPage(admin: Db, body: Record<string, unknown>, started: num
   return { inserted: ins.inserted, failed, offset: newOffset, total, hasMore, page_size: usedCount };
 }
 
+// ---------- importação por município (CAR) ----------------------------------
+// Paginar o estado inteiro com startIndex fica cada vez mais lento no GeoServer do SICAR
+// (ele percorre tudo o que vem antes). Por município as páginas são pequenas e rápidas, e
+// ao retomar dá para pular os municípios que já estão completos.
+const IBGE_HOST = "servicodados.ibge.gov.br";
+
+async function loadPartitionContext(admin: Db, body: Record<string, unknown>) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (!job.layer_id) throw new IngestError("Execução sem camada");
+  const provider = await loadProvider(admin, job.provider_id);
+  let cfg: RemoteConfig;
+  try { cfg = parseRemoteConfig(provider.config); } catch (e) { throw new IngestError((e as Error).message); }
+  const uf = normalizeUf(job.uf);
+  return { job, cfg, uf };
+}
+
+async function actionPartitions(admin: Db, body: Record<string, unknown>) {
+  const { cfg, uf } = await loadPartitionContext(admin, body);
+  if (!supportsMunicipalPartition(cfg) || !uf) return { municipios: [] };
+  const hosts = new Set([IBGE_HOST]);
+  const r = await remoteFetch(`https://${IBGE_HOST}/api/v1/localidades/estados/${uf}/municipios`, hosts);
+  let list: unknown;
+  try { list = JSON.parse(r.text); } catch { throw new IngestError("O IBGE devolveu uma lista de municípios inválida", 502); }
+  const municipios = Array.isArray(list)
+    ? (list as { id?: number }[]).map((m) => String(m.id ?? "")).filter((c) => MUNI_RE.test(c))
+    : [];
+  if (municipios.length === 0) throw new IngestError("Não foi possível obter os municípios da UF no IBGE", 502);
+  return { municipios };
+}
+
+function municipioPrefix(uf: string, municipio: string) {
+  return `${uf}-${municipio}-`;
+}
+
+async function existingIds(admin: Db, layerId: string, prefix: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from("data_layer_features").select("external_id")
+      .eq("layer_id", layerId).like("external_id", `${prefix}%`).range(from, from + 999);
+    if (error) throw new IngestError("Não foi possível conferir as feições já gravadas", 500);
+    for (const r of (data ?? []) as { external_id: string | null }[]) if (r.external_id) out.add(r.external_id);
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function actionPartitionCheck(admin: Db, body: Record<string, unknown>) {
+  const { job, cfg, uf } = await loadPartitionContext(admin, body);
+  const municipio = String(body.municipio ?? "");
+  if (!uf || !MUNI_RE.test(municipio) || !supportsMunicipalPartition(cfg)) throw new IngestError("Município inválido");
+  const { count: existing, error } = await admin.from("data_layer_features").select("id", { count: "exact", head: true })
+    .eq("layer_id", job.layer_id!).like("external_id", `${municipioPrefix(uf, municipio)}%`);
+  if (error) throw new IngestError("Não foi possível contar as feições já gravadas", 500);
+  const hosts = await allowedHosts(admin);
+  const r = await remoteFetch(buildWfsUrl(cfg, uf, 0, 0, undefined, { municipio, hits: true }), hosts);
+  const m = r.text.match(/numberMatched="(\d+)"/) ?? r.text.match(/"numberMatched"\s*:\s*(\d+)/);
+  const remote = m ? Number(m[1]) : null;
+  return { existing: existing ?? 0, remote };
+}
+
+async function actionPartitionPage(admin: Db, body: Record<string, unknown>, started: number) {
+  const { job, cfg, uf } = await loadPartitionContext(admin, body);
+  if (job.status === "cancelado") return { cancelled: true, inserted: 0, failed: 0, returned: 0, hasMore: false, processed: job.processed_features ?? 0 };
+  if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
+  const municipio = String(body.municipio ?? "");
+  if (!uf || !MUNI_RE.test(municipio) || !supportsMunicipalPartition(cfg)) throw new IngestError("Município inválido");
+  const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+  const count = Math.min(cfg.page_size, clampPage(body.page_size, cfg.page_size));
+  const dedupe = body.dedupe === true;
+
+  const { data: layer } = await admin.from("data_layers").select("data_source_key").eq("id", job.layer_id!).maybeSingle();
+  if (!layer?.data_source_key) throw new IngestError("Camada da execução não encontrada", 404);
+  const hosts = await allowedHosts(admin);
+
+  let b: Record<string, unknown>;
+  try {
+    const r = await remoteFetch(buildWfsUrl(cfg, uf, offset, count, cfg.sort_by, { municipio }), hosts);
+    b = parseRemote(r, "O servidor WFS");
+  } catch (e) {
+    const msg = e instanceof IngestError ? e.message : "Erro inesperado ao consultar a fonte.";
+    await admin.from("integration_jobs").update({ log: `Falha no município ${municipio}: ${msg}` }).eq("id", job.id);
+    throw e instanceof IngestError ? e : new IngestError(msg, 502);
+  }
+  if (!Array.isArray(b.features)) throw new IngestError("O servidor WFS não devolveu uma lista de feições.", 502);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const feats = (b.features as any[]).map((f) => ({ geometry: f?.geometry, properties: (f?.properties ?? {}) as Record<string, unknown> }));
+
+  const field = cfg.uf_filter!.field;
+  const seen = dedupe ? await existingIds(admin, job.layer_id!, municipioPrefix(uf, municipio)) : null;
+  const drop = buildDropRegex(cfg.drop_pattern);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows: any[] = [];
+  let failed = 0, skipped = 0;
+  for (const f of feats) {
+    const code = String(f.properties[field] ?? "");
+    if (seen && code && seen.has(code)) { skipped++; continue; }
+    const geom = normalizeGeometry(f.geometry);
+    if (!geom) { failed++; continue; }
+    const props = cleanProperties(f.properties, drop);
+    rows.push({
+      layer_id: job.layer_id, data_source_key: layer.data_source_key, geometry_geojson: geom,
+      properties_json: props, municipality: pickMunicipality(props), uf,
+      area_ha: pickAreaHa(props) ?? areaHa(geom),
+    });
+  }
+  const ins = await insertRows(admin, rows);
+  failed += ins.failed;
+  const processed = (job.processed_features ?? 0) + ins.inserted;
+  const failedTotal = (job.failed_features ?? 0) + failed;
+  const totalTxt = job.total_features ? `/${job.total_features.toLocaleString("pt-BR")}` : "";
+  const muniTxt = typeof body.label === "string" ? ` · município ${shortText(body.label, 20)}` : "";
+  await admin.from("integration_jobs").update({
+    processed_features: processed, remote_offset: processed, failed_features: failedTotal,
+    log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${muniTxt}.`,
+  }).eq("id", job.id);
+  void started;
+  return { inserted: ins.inserted, failed, skipped, returned: feats.length, hasMore: feats.length >= count, processed, page_size: count };
+}
+
 // Retoma uma importação que parou com erro (ex.: a fonte ficou fora do ar) a partir de
 // remote_offset, sem apagar o que já foi gravado.
 async function actionResume(admin: Db, body: Record<string, unknown>) {
   if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
   const job = await loadJob(admin, body.job_id);
-  if (job.status !== "erro") throw new IngestError("Só dá para retomar uma execução que parou com erro", 409);
+  if (job.status !== "erro" && job.status !== "cancelado") throw new IngestError("Só dá para retomar uma execução que parou com erro ou foi cancelada", 409);
   if (!job.layer_id || !(job.remote_offset && job.remote_offset > 0)) throw new IngestError("Esta execução não tem progresso salvo para retomar", 409);
   const { data: busy } = await admin.from("integration_jobs").select("id")
     .eq("provider_id", job.provider_id).eq("status", "processando").limit(1);
@@ -555,6 +676,9 @@ export const Route = createFileRoute("/api/public/ingest-remote")({
             case "page": return json(await actionPage(admin, body, started));
             case "finish": return json(await actionFinish(admin, user, body));
             case "resume": return json(await actionResume(admin, body));
+            case "partitions": return json(await actionPartitions(admin, body));
+            case "partition_check": return json(await actionPartitionCheck(admin, body));
+            case "partition_page": return json(await actionPartitionPage(admin, body, started));
             default: return json({ error: "Ação inválida (use start, clear, page ou finish)" }, 400);
           }
         } catch (e) {

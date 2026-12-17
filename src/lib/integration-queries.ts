@@ -417,33 +417,89 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
           }
         }
 
-        // download página a página
+        // download: por município quando a fonte permite (CAR), senão página a página
         let processed = start.offset ?? 0, failed = 0;
         let total: number | null = start.total ?? null;
         let pageSize = start.page_size || 1000;
         emit({ phase: "downloading", jobId, processed, total, failed });
-        for (;;) {
-          if (await jobIsCancelled(jobId)) throw cancelled();
-          let page: { inserted: number; failed: number; offset: number; total: number | null; hasMore: boolean; cancelled?: boolean } | null = null;
-          for (let attempt = 0; attempt <= PAGE_RETRIES; attempt++) {
-            try {
-              page = await callIngest({ action: "page", job_id: jobId, page_size: pageSize });
-              break;
-            } catch (e) {
-              if (!isRetryable(e) || attempt === PAGE_RETRIES) throw e;
+
+        const withRetry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+          for (let attempt = 0; ; attempt++) {
+            try { return await fn(); } catch (e) {
+              if (/cancelada/i.test((e as Error).message) || !isRetryable(e) || attempt >= PAGE_RETRIES) throw e;
               if (await jobIsCancelled(jobId)) throw cancelled();
-              // fonte lenta ou fora do ar: tenta de novo com página menor e espera crescente
-              pageSize = Math.max(250, Math.floor(pageSize / 2));
               emit({ phase: "downloading", jobId, processed, total, failed, retry: attempt + 1 });
               await sleep(backoff(attempt));
             }
           }
-          if (!page || page.cancelled) throw cancelled();
-          processed = page.offset;
-          failed += page.failed;
-          total = page.total ?? total;
-          emit({ phase: "downloading", jobId, processed, total, failed });
-          if (!page.hasMore) break;
+        };
+
+        let municipios: string[] = [];
+        try {
+          municipios = (await withRetry(() => callIngest<{ municipios: string[] }>({ action: "partitions", job_id: jobId }))).municipios ?? [];
+        } catch (e) {
+          if (/cancelada/i.test((e as Error).message)) throw e;
+          municipios = []; // sem lista de municípios: volta ao modo página a página
+        }
+
+        if (municipios.length > 0) {
+          for (let i = 0; i < municipios.length; i++) {
+            const municipio = municipios[i];
+            if (await jobIsCancelled(jobId)) throw cancelled();
+            let dedupe = false;
+            if (resuming) {
+              const chk = await withRetry(() => callIngest<{ existing: number; remote: number | null }>({
+                action: "partition_check", job_id: jobId, municipio,
+              }));
+              if (chk.remote != null && chk.existing >= chk.remote) continue; // município completo
+              dedupe = chk.existing > 0;
+            }
+            let offset = 0;
+            let size = pageSize;
+            for (;;) {
+              const r = await withRetry(async () => {
+                try {
+                  return await callIngest<{ inserted: number; failed: number; returned: number; hasMore: boolean; processed: number; cancelled?: boolean; page_size: number }>({
+                    action: "partition_page", job_id: jobId, municipio, offset, page_size: size, dedupe,
+                    label: `${i + 1}/${municipios.length}`,
+                  });
+                } catch (e) {
+                  size = Math.max(250, Math.floor(size / 2)); // fonte lenta: página menor
+                  throw e;
+                }
+              });
+              if (r.cancelled) throw cancelled();
+              processed = r.processed;
+              failed += r.failed;
+              offset += r.returned;
+              emit({ phase: "downloading", jobId, processed, total, failed });
+              if (!r.hasMore) break;
+            }
+          }
+        } else {
+          for (;;) {
+            if (await jobIsCancelled(jobId)) throw cancelled();
+            let page: { inserted: number; failed: number; offset: number; total: number | null; hasMore: boolean; cancelled?: boolean } | null = null;
+            for (let attempt = 0; attempt <= PAGE_RETRIES; attempt++) {
+              try {
+                page = await callIngest({ action: "page", job_id: jobId, page_size: pageSize });
+                break;
+              } catch (e) {
+                if (!isRetryable(e) || attempt === PAGE_RETRIES) throw e;
+                if (await jobIsCancelled(jobId)) throw cancelled();
+                // fonte lenta ou fora do ar: tenta de novo com página menor e espera crescente
+                pageSize = Math.max(250, Math.floor(pageSize / 2));
+                emit({ phase: "downloading", jobId, processed, total, failed, retry: attempt + 1 });
+                await sleep(backoff(attempt));
+              }
+            }
+            if (!page || page.cancelled) throw cancelled();
+            processed = page.offset;
+            failed += page.failed;
+            total = page.total ?? total;
+            emit({ phase: "downloading", jobId, processed, total, failed });
+            if (!page.hasMore) break;
+          }
         }
 
         // finalização no banco

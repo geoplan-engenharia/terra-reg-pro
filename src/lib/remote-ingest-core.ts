@@ -131,7 +131,18 @@ export function ufFilterClause(cfg: RemoteConfig, uf: string | null): string | n
   }
 }
 
-export function buildWfsUrl(cfg: RemoteConfig, uf: string | null, offset: number, count: number, sortBy?: string): string {
+/** Código IBGE de município (7 dígitos) usado para particionar o CAR por município. */
+export const MUNI_RE = /^\d{7}$/;
+
+/** O provedor aceita importação por município? (CAR: código começa com UF-IBGE-) */
+export function supportsMunicipalPartition(cfg: RemoteConfig): boolean {
+  return cfg.protocol === "wfs" && !cfg.national && cfg.uf_filter?.format === "car_prefix";
+}
+
+export function buildWfsUrl(
+  cfg: RemoteConfig, uf: string | null, offset: number, count: number, sortBy?: string,
+  opts: { municipio?: string; hits?: boolean } = {},
+): string {
   const u = new URL(cfg.url);
   const p = u.searchParams;
   p.set("service", "WFS");
@@ -140,10 +151,16 @@ export function buildWfsUrl(cfg: RemoteConfig, uf: string | null, offset: number
   p.set("typeNames", cfg.type_name!);
   p.set("outputFormat", "application/json");
   p.set("srsName", "EPSG:4326");
-  p.set("count", String(count));
-  p.set("startIndex", String(offset));
+  if (opts.hits) {
+    p.set("resultType", "hits");
+  } else {
+    p.set("count", String(count));
+    p.set("startIndex", String(offset));
+  }
   if (sortBy) p.set("sortBy", sortBy);
-  const cql = ufFilterClause(cfg, uf);
+  const cql = opts.municipio && uf && cfg.uf_filter && MUNI_RE.test(opts.municipio)
+    ? `${cfg.uf_filter.field} LIKE '${uf}-${opts.municipio}-%'`
+    : ufFilterClause(cfg, uf);
   if (cql) p.set("CQL_FILTER", cql);
   return u.toString();
 }

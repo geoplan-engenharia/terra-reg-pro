@@ -293,7 +293,7 @@ function IntegracoesPage() {
                                 {j.tiles_status === "parcial" || j.tiles_status === "gerando" ? "Continuar tiles" : "Gerar tiles"}
                               </button>
                             )}
-                            {j.status === "erro" && remoteJob && j.layer_id && (j.remote_offset ?? 0) > 0 && (
+                            {(j.status === "erro" || j.status === "cancelado") && remoteJob && j.layer_id && (j.remote_offset ?? 0) > 0 && (
                               <button
                                 onClick={async () => {
                                   setResumeInfo({ jobId: j.id, text: "Retomando..." });
