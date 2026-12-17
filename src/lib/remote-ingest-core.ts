@@ -134,14 +134,40 @@ export function ufFilterClause(cfg: RemoteConfig, uf: string | null): string | n
 /** Código IBGE de município (7 dígitos) usado para particionar o CAR por município. */
 export const MUNI_RE = /^\d{7}$/;
 
-/** O provedor aceita importação particionada? (CAR: código começa com "UF-") */
+/** O provedor aceita importação por quadrículas? (WFS estadual com filtro de UF) */
 export function supportsMunicipalPartition(cfg: RemoteConfig): boolean {
-  return cfg.protocol === "wfs" && !cfg.national && cfg.uf_filter?.format === "car_prefix";
+  return cfg.protocol === "wfs" && !cfg.national && !!cfg.uf_filter;
+}
+
+/** A feição é da UF pedida? (a consulta por área traz também vizinhos de outras UFs) */
+export function featureInUf(cfg: RemoteConfig, uf: string, props: Record<string, unknown>): boolean {
+  if (!cfg.uf_filter) return true;
+  const v = props[cfg.uf_filter.field];
+  switch (cfg.uf_filter.format) {
+    case "car_prefix": return String(v ?? "").startsWith(`${uf}-`);
+    case "ibge": return Number(v) === UF_IBGE[uf];
+    case "sigla": return String(v ?? "").trim().toUpperCase() === uf;
+  }
+}
+
+// mesma ordem que o banco usa para preencher external_id (trigger tg_dlf_normalize)
+const ID_KEYS = ["parcela_codigo", "parcela_co", "cod_parcela", "parcela", "num_certif", "nu_certif", "certificac",
+  "certificacao", "num_certificacao", "cod_certif", "cod_imovel"];
+
+/** Identificador da feição, igual ao external_id gravado no banco (para não duplicar ao retomar). */
+export function featureExternalId(props: Record<string, unknown>): string | null {
+  const lower: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(props)) lower[k.toLowerCase()] = v;
+  for (const k of ID_KEYS) {
+    const v = lower[k];
+    if (v != null && String(v).trim() !== "") return String(v).trim();
+  }
+  return null;
 }
 
 // Retângulos aproximados das UFs (lon/lat, com folga). Usados para dividir o estado em
 // quadrículas: a consulta por área usa o índice espacial do GeoServer e é muito mais rápida
-// que filtrar por código. O que cair fora da UF é descartado pelo prefixo do código.
+// que filtrar por código. O que cair fora da UF é descartado depois (featureInUf).
 const UF_BBOX: Record<string, [number, number, number, number]> = {
   AC: [-74.0, -11.2, -66.5, -7.0], AL: [-38.3, -10.6, -35.1, -8.7], AM: [-73.9, -9.9, -56.0, 2.3],
   AP: [-54.9, -1.3, -49.8, 4.5], BA: [-46.7, -18.4, -37.3, -8.5], CE: [-41.5, -7.9, -37.2, -2.7],

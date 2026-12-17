@@ -5,7 +5,7 @@ import {
   checkProviderUrl, buildAllowedHosts, normalizeGeometry, esriGeometryToGeoJSON, areaHa,
   buildDropRegex, cleanProperties, pickMunicipality, pickUf, pickAreaHa, kindGeometryType,
   kindCategory, clampPage, shortText, type RemoteConfig,
-  supportsMunicipalPartition, ufGridCells, parseCell, geometryBboxCenter,
+  supportsMunicipalPartition, ufGridCells, parseCell, geometryBboxCenter, featureInUf, featureExternalId,
 } from "@/lib/remote-ingest-core";
 
 // POST /api/public/ingest-remote — importação automática de fontes oficiais (WFS / ArcGIS REST).
@@ -553,24 +553,21 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
 
   // cada imóvel pertence à quadrícula que contém o centro do seu retângulo (evita repetir
   // quem cruza a divisa entre quadrículas) e precisa ser da UF (prefixo do código)
-  const field = cfg.uf_filter!.field;
-  const prefix = `${uf}-`;
   const [x0, y0, x1, y1] = cell;
   const mine = feats.filter((f) => {
-    const code = String(f.properties[field] ?? "");
-    if (!code.startsWith(prefix)) return false;
+    if (!featureInUf(cfg, uf, f.properties)) return false;
     const c = geometryBboxCenter(f.geometry);
     return !!c && c[0] >= x0 && c[0] < x1 && c[1] >= y0 && c[1] < y1;
   });
-  const seen = dedupe && mine.length > 0
-    ? await existingAmong(admin, job.layer_id!, mine.map((f) => String(f.properties[field])))
-    : null;
+  const ids = mine.map((f) => featureExternalId(f.properties)).filter((x): x is string => !!x);
+  const seen = dedupe && ids.length > 0 ? await existingAmong(admin, job.layer_id!, ids) : null;
   const drop = buildDropRegex(cfg.drop_pattern);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
   let failed = 0;
   for (const f of mine) {
-    if (seen?.has(String(f.properties[field]))) continue;
+    const fid = featureExternalId(f.properties);
+    if (seen && fid && seen.has(fid)) continue;
     const geom = normalizeGeometry(f.geometry);
     if (!geom) { failed++; continue; }
     const props = cleanProperties(f.properties, drop);
