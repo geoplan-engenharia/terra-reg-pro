@@ -436,9 +436,52 @@ export function MapaInterativo() {
     if (e && e.length === 4) fitBounds([[e[0], e[1]], [e[2], e[3]]], 12);
   }, [fitBounds]);
 
+  // Diagnóstico de tiles: só com ?debug=tiles na URL (não aparece para usuários)
+  const [tileDebug, setTileDebug] = useState<string[] | null>(null);
+  useEffect(() => {
+    const map = mapObj;
+    if (!map || typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("debug") !== "tiles") return;
+    const lines: string[] = [];
+    const push = (t: string) => { lines.push(`${new Date().toISOString().slice(11, 19)} ${t}`); setTileDebug([...lines.slice(-25)]); };
+    push(`worker=${maplibregl.getWorkerUrl?.() ?? "?"} token=${tileTokenRef.current ? "sim" : "nao"} zoom=${map.getZoom().toFixed(1)}`);
+    let loaded = 0;
+    const onData = (e: { sourceId?: string; tile?: unknown; isSourceLoaded?: boolean }) => {
+      if (e.sourceId?.startsWith("dl-src-") && e.tile) { loaded++; if (loaded <= 3 || loaded % 20 === 0) push(`tile ok #${loaded} ${e.sourceId.slice(7, 15)}`); }
+    };
+    const onErr = (e: { error?: { message?: string; status?: number; url?: string }; sourceId?: string }) =>
+      push(`ERRO src=${e.sourceId ?? "-"} st=${e.error?.status ?? "-"} ${String(e.error?.message ?? "").slice(0, 160)}`);
+    map.on("sourcedata", onData);
+    map.on("error", onErr);
+    const t = setTimeout(async () => {
+      const srcs = Object.keys(map.getStyle()?.sources ?? {}).filter((k) => k.startsWith("dl-src-"));
+      push(`fontes=${srcs.join(",") || "nenhuma"} camadas=${(map.getStyle()?.layers ?? []).filter((l) => l.id.startsWith("dl-")).length}`);
+      for (const k of srcs.slice(0, 1)) {
+        const src = map.getSource(k) as unknown as { tiles?: string[] } | undefined;
+        const tpl = src?.tiles?.[0];
+        if (!tpl) continue;
+        const c = map.getCenter(); const z = Math.min(13, Math.max(8, Math.round(map.getZoom())));
+        const n = 2 ** z; const x = Math.floor(((c.lng + 180) / 360) * n);
+        const lat = (c.lat * Math.PI) / 180; const y = Math.floor(((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * n);
+        const url = tpl.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+        try {
+          const r = await fetch(url, { headers: tileTokenRef.current ? { Authorization: `Bearer ${tileTokenRef.current}` } : {} });
+          const b = await r.arrayBuffer();
+          push(`fetch direto z${z}/${x}/${y}: ${r.status} ${b.byteLength}B cache=${r.headers.get("x-tile-cache") ?? "-"} motivo=${r.headers.get("x-tile-reason") ?? "-"}`);
+        } catch (err) { push(`fetch direto falhou: ${String(err).slice(0, 120)}`); }
+      }
+    }, 4000);
+    return () => { clearTimeout(t); map.off("sourcedata", onData); map.off("error", onErr); };
+  }, [mapObj, styleVersion]);
+
   return (
     <div ref={outerRef} className="geoterra-map-host relative h-full w-full">
       <div ref={hostRef} className="h-full w-full" />
+      {tileDebug && (
+        <pre data-testid="tile-debug" className="absolute bottom-16 right-2 z-50 max-h-72 max-w-md overflow-auto whitespace-pre-wrap rounded bg-black/80 p-2 text-[10px] text-green-300">
+          {tileDebug.join("\n")}
+        </pre>
+      )}
       <MapTools
         map={mapObj}
         styleVersion={styleVersion}
