@@ -2,26 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-// MapLibre 6 procura o worker em "./maplibre-gl-worker.mjs" ao lado do bundle, arquivo
-// que o Vite não emite. Sem o worker nenhuma camada vetorial (CAR, SIGEF...) é baixada.
-// O script é baixado e servido ao worker como Blob (text/javascript), o que independe do
-// tipo MIME com que o servidor entrega arquivos .mjs.
-import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-let workerInfo = "";
-const workerReady: Promise<void> =
-  typeof window === "undefined"
-    ? Promise.resolve()
-    : fetch(maplibreWorkerUrl)
-        .then(async (r) => {
-          workerInfo = `${r.status} ${r.headers.get("content-type") ?? "-"}`;
-          if (!r.ok) throw new Error(`worker ${r.status}`);
-          const code = await r.text();
-          maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-        })
-        .catch((e) => {
-          workerInfo += ` falhou: ${String(e).slice(0, 80)}`;
-          maplibregl.setWorkerUrl(maplibreWorkerUrl);
-        });
+// MapLibre 6 procura o worker em "./maplibre-gl-worker.mjs" ao lado do bundle, arquivo que o
+// Vite não emite, e esse worker ainda importa "./maplibre-gl-shared.mjs". "?worker&url" faz o
+// Vite empacotar o worker com tudo o que ele importa num arquivo só. Sem isso nenhuma camada
+// vetorial (CAR, SIGEF...) é desenhada.
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+const workerInfo = "bundled";
+if (typeof window !== "undefined") maplibregl.setWorkerUrl(maplibreWorkerUrl);
+const workerReady: Promise<void> = Promise.resolve();
 import { useProperties } from "@/lib/queries";
 import type { RuralProperty } from "@/lib/types";
 import { ImovelPanel } from "./ImovelPanel";
