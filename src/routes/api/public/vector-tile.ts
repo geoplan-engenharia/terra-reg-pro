@@ -216,7 +216,8 @@ export const Route = createFileRoute("/api/public/vector-tile")({
         const edgeHit = await readEdge(edgeKey);
         if (edgeHit) return edgeHit;
 
-        const path = `${layerId}/${z}/${x}/${y}.pbf`;
+        // A versão entra no caminho: reimportar a camada não reaproveita tiles antigos
+        const path = `${layerId}/v${version}/${z}/${x}/${y}.pbf`;
 
         // 2) Cache no storage do Supabase
         const cached = await supabaseAdmin.storage.from(BUCKET).download(path);

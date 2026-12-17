@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 // POST /api/public/pregenerate-tiles  { job_id, restart? }
 // Pré-gera os recortes dos zooms 5–12 que cruzam a extensão da camada e grava
-// no bucket vector-tiles-cache (layer_id/z/x/y.pbf), pulando recortes vazios.
+// no bucket vector-tiles-cache (layer_id/v<versão>/z/x/y.pbf), pulando recortes vazios.
 // Roda em lotes com orçamento de tempo; o progresso fica em integration_jobs
 // (tiles_done/tiles_total), então cada chamada continua de onde a anterior parou.
 // Exige Bearer de um super admin (verificado no próprio handler).
@@ -94,6 +94,10 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
             .update({ tiles_status: "gerando", tiles_total: total, tiles_done: done, tiles_saved: saved }).eq("id", job.id);
 
           const bucket = admin.storage.from("vector-tiles-cache");
+          // Mesma versão que o mapa usa na URL do tile (last_sync_at em base 36)
+          const { data: lyr } = await admin.from("data_layers").select("last_sync_at,updated_at").eq("id", job.layer_id).maybeSingle();
+          const vt = Date.parse(lyr?.last_sync_at ?? lyr?.updated_at ?? "");
+          const version = Number.isFinite(vt) ? Math.floor(vt / 1000).toString(36) : "0";
           const one = async (idx: number): Promise<number> => {
             const t = tileAt(ranges, idx)!;
             // Usa o cliente do super admin: gera também camadas ocultas.
@@ -102,7 +106,7 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
             if (data == null) return 0;
             const bytes = hexToBytes(String(data));
             if (bytes.length === 0) return 0; // vazio: pula
-            const { error: upErr } = await bucket.upload(`${job.layer_id}/${t.z}/${t.x}/${t.y}.pbf`, bytes, {
+            const { error: upErr } = await bucket.upload(`${job.layer_id}/v${version}/${t.z}/${t.x}/${t.y}.pbf`, bytes, {
               contentType: "application/x-protobuf", upsert: true,
             });
             if (upErr) throw new Error(upErr.message);

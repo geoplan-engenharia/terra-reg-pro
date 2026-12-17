@@ -210,8 +210,9 @@ export function MapaInterativo() {
     map.on("zoomend", () => setZoomLevel(map.getZoom()));
     // Falha ao baixar tiles das camadas: avisa uma vez por motivo (antes ficava mudo)
     const tileErrSeen = new Set<string>();
-    map.on("error", (ev: { error?: { status?: number; message?: string }; sourceId?: string }) => {
-      if (!ev.sourceId?.startsWith("dl-src-")) return;
+    map.on("error", (ev: { error?: { status?: number; message?: string; url?: string }; sourceId?: string }) => {
+      const isTile = ev.sourceId?.startsWith("dl-src-") || (ev.error?.url ?? "").includes("/api/public/vector-tile");
+      if (!isTile) return;
       const st = ev.error?.status ?? 0;
       const key = String(st || ev.error?.message || "erro");
       if (tileErrSeen.has(key)) return;
