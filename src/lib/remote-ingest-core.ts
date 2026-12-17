@@ -458,6 +458,13 @@ export function pickMunicipality(props: Record<string, unknown>): string | null 
   return v == null ? null : String(v).slice(0, 120);
 }
 
+/** Código IBGE do município (7 dígitos) quando a fonte traz só o código (ex.: SIGEF). */
+export function pickMunicipalityCode(props: Record<string, unknown>): string | null {
+  const v = pickCI(props, ["municipio_id", "cod_municipio", "cd_mun", "cod_ibge", "geocodigo", "cd_municipio", "id_municipio"]);
+  const c = v == null ? "" : String(v).replace(/\D/g, "");
+  return /^\d{7}$/.test(c) ? c : null;
+}
+
 export function pickUf(props: Record<string, unknown>): string | null {
   const v = pickCI(props, ["uf", "sg_uf", "sigla_uf", "uf_sigla", "estado", "state", "ing_sg_ufmunicipio"]);
   return normalizeUf(v);

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   parseRemoteConfig, normalizeUf, layerName, buildWfsUrl, buildArcgisQueryUrl, arcgisLayerUrl,
   checkProviderUrl, buildAllowedHosts, normalizeGeometry, esriGeometryToGeoJSON, areaHa,
-  buildDropRegex, cleanProperties, pickMunicipality, pickUf, pickAreaHa, kindGeometryType,
+  buildDropRegex, cleanProperties, pickMunicipality, pickMunicipalityCode, pickUf, pickAreaHa, kindGeometryType,
   kindCategory, clampPage, shortText, type RemoteConfig,
   supportsMunicipalPartition, ufGridCells, parseCell, geometryBboxCenter, featureInUf, featureExternalId,
 } from "@/lib/remote-ingest-core";
@@ -448,6 +448,9 @@ async function actionPage(admin: Db, body: Record<string, unknown>, started: num
   }
 
   const drop = buildDropRegex(cfg.drop_pattern);
+  const pageUf = uf ?? null;
+  const names = pageUf && page.features.some((f) => !pickMunicipality(f.properties ?? {}) && pickMunicipalityCode(f.properties ?? {}))
+    ? await municipioNames(pageUf) : null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
   let failed = 0;
@@ -460,7 +463,7 @@ async function actionPage(admin: Db, body: Record<string, unknown>, started: num
       data_source_key: layer.data_source_key,
       geometry_geojson: geom,
       properties_json: props,
-      municipality: pickMunicipality(props),
+      municipality: municipalityOf(props, names),
       uf: uf ?? pickUf(props),
       area_ha: pickAreaHa(props) ?? areaHa(geom),
     });
@@ -513,6 +516,31 @@ async function actionPartitions(admin: Db, body: Record<string, unknown>) {
   return { cells: ufGridCells(uf) };
 }
 
+// Nomes dos municípios (IBGE), para fontes que trazem só o código (ex.: SIGEF). A busca por
+// matrícula usa o nome do município, então ele precisa estar gravado.
+const IBGE_HOST = "servicodados.ibge.gov.br";
+const muniNamesCache = new Map<string, Record<string, string>>();
+async function municipioNames(uf: string): Promise<Record<string, string>> {
+  const hit = muniNamesCache.get(uf);
+  if (hit) return hit;
+  try {
+    const r = await remoteFetch(`https://${IBGE_HOST}/api/v1/localidades/estados/${uf}/municipios`, new Set([IBGE_HOST]));
+    const list = JSON.parse(r.text) as { id?: number; nome?: string }[];
+    const map: Record<string, string> = {};
+    for (const m of Array.isArray(list) ? list : []) if (m.id && m.nome) map[String(m.id)] = m.nome;
+    if (Object.keys(map).length > 0) muniNamesCache.set(uf, map);
+    return map;
+  } catch {
+    return {}; // sem o IBGE a importação segue; o nome fica vazio
+  }
+}
+function municipalityOf(props: Record<string, unknown>, names: Record<string, string> | null): string | null {
+  const byName = pickMunicipality(props);
+  if (byName) return byName;
+  const code = pickMunicipalityCode(props);
+  return code && names ? names[code] ?? null : null;
+}
+
 async function existingAmong(admin: Db, layerId: string, codes: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   for (let i = 0; i < codes.length; i += 150) {
@@ -562,6 +590,8 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
   const ids = mine.map((f) => featureExternalId(f.properties)).filter((x): x is string => !!x);
   const seen = dedupe && ids.length > 0 ? await existingAmong(admin, job.layer_id!, ids) : null;
   const drop = buildDropRegex(cfg.drop_pattern);
+  const names = mine.some((f) => !pickMunicipality(f.properties) && pickMunicipalityCode(f.properties))
+    ? await municipioNames(uf) : null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
   let failed = 0;
@@ -573,7 +603,7 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
     const props = cleanProperties(f.properties, drop);
     rows.push({
       layer_id: job.layer_id, data_source_key: layer.data_source_key, geometry_geojson: geom,
-      properties_json: props, municipality: pickMunicipality(props), uf,
+      properties_json: props, municipality: municipalityOf(props, names), uf,
       area_ha: pickAreaHa(props) ?? areaHa(geom),
     });
   }
