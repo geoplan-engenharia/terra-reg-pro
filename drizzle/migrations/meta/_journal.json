@@ -57,6 +57,13 @@
       "when": 1797466799519,
       "tag": "0007_apply_pending_0005_0006",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797467360832,
+      "tag": "0008_search_performance",
+      "breakpoints": true
     }
   ]
 }

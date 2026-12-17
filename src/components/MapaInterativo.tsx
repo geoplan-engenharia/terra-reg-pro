@@ -544,7 +544,16 @@ export function MapaInterativo() {
 
       <MapLegend activeLayers={activeLayersList} zoom={zoomLevel} />
 
-      <div className="absolute top-4 right-4 z-[999] rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-2 flex items-center gap-1">
+      {/* Telas menores: seletor compacto para não cobrir a busca */}
+      <label className="xl:hidden absolute top-4 right-4 z-[999] rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel px-2 h-9 flex items-center gap-1.5">
+        <LayersIcon className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="sr-only">Mapa base</span>
+        <select value={basemap} onChange={(e) => setBasemap(e.target.value as BasemapId)}
+          className="bg-transparent text-xs font-medium focus:outline-none">
+          {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => <option key={id} value={id}>{BASEMAPS[id].label}</option>)}
+        </select>
+      </label>
+      <div className="hidden xl:flex absolute top-4 right-4 z-[999] rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-2 items-center gap-1">
         <LayersIcon className="h-3.5 w-3.5 text-muted-foreground ml-1 mr-1" />
         {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
           <button
