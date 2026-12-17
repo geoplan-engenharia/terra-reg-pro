@@ -5,7 +5,7 @@ import {
   checkProviderUrl, buildAllowedHosts, normalizeGeometry, esriGeometryToGeoJSON, areaHa,
   buildDropRegex, cleanProperties, pickMunicipality, pickUf, pickAreaHa, kindGeometryType,
   kindCategory, clampPage, shortText, type RemoteConfig,
-  MUNI_RE, supportsMunicipalPartition,
+  supportsMunicipalPartition, ufGridCells, parseCell, geometryBboxCenter,
 } from "@/lib/remote-ingest-core";
 
 // POST /api/public/ingest-remote — importação automática de fontes oficiais (WFS / ArcGIS REST).
@@ -495,7 +495,6 @@ async function actionPage(admin: Db, body: Record<string, unknown>, started: num
 // Paginar o estado inteiro com startIndex fica cada vez mais lento no GeoServer do SICAR
 // (ele percorre tudo o que vem antes). Por município as páginas são pequenas e rápidas, e
 // ao retomar dá para pular os municípios que já estão completos.
-const IBGE_HOST = "servicodados.ibge.gov.br";
 
 async function loadPartitionContext(admin: Db, body: Record<string, unknown>) {
   if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
@@ -510,54 +509,27 @@ async function loadPartitionContext(admin: Db, body: Record<string, unknown>) {
 
 async function actionPartitions(admin: Db, body: Record<string, unknown>) {
   const { cfg, uf } = await loadPartitionContext(admin, body);
-  if (!supportsMunicipalPartition(cfg) || !uf) return { municipios: [] };
-  const hosts = new Set([IBGE_HOST]);
-  const r = await remoteFetch(`https://${IBGE_HOST}/api/v1/localidades/estados/${uf}/municipios`, hosts);
-  let list: unknown;
-  try { list = JSON.parse(r.text); } catch { throw new IngestError("O IBGE devolveu uma lista de municípios inválida", 502); }
-  const municipios = Array.isArray(list)
-    ? (list as { id?: number }[]).map((m) => String(m.id ?? "")).filter((c) => MUNI_RE.test(c))
-    : [];
-  if (municipios.length === 0) throw new IngestError("Não foi possível obter os municípios da UF no IBGE", 502);
-  return { municipios };
+  if (!supportsMunicipalPartition(cfg) || !uf) return { cells: [] };
+  return { cells: ufGridCells(uf) };
 }
 
-function municipioPrefix(uf: string, municipio: string) {
-  return `${uf}-${municipio}-`;
-}
-
-async function existingIds(admin: Db, layerId: string, prefix: string): Promise<Set<string>> {
+async function existingAmong(admin: Db, layerId: string, codes: string[]): Promise<Set<string>> {
   const out = new Set<string>();
-  for (let from = 0; ; from += 1000) {
+  for (let i = 0; i < codes.length; i += 150) {
     const { data, error } = await admin.from("data_layer_features").select("external_id")
-      .eq("layer_id", layerId).like("external_id", `${prefix}%`).range(from, from + 999);
+      .eq("layer_id", layerId).in("external_id", codes.slice(i, i + 150));
     if (error) throw new IngestError("Não foi possível conferir as feições já gravadas", 500);
     for (const r of (data ?? []) as { external_id: string | null }[]) if (r.external_id) out.add(r.external_id);
-    if (!data || data.length < 1000) break;
   }
   return out;
-}
-
-async function actionPartitionCheck(admin: Db, body: Record<string, unknown>) {
-  const { job, cfg, uf } = await loadPartitionContext(admin, body);
-  const municipio = String(body.municipio ?? "");
-  if (!uf || !MUNI_RE.test(municipio) || !supportsMunicipalPartition(cfg)) throw new IngestError("Município inválido");
-  const { count: existing, error } = await admin.from("data_layer_features").select("id", { count: "exact", head: true })
-    .eq("layer_id", job.layer_id!).like("external_id", `${municipioPrefix(uf, municipio)}%`);
-  if (error) throw new IngestError("Não foi possível contar as feições já gravadas", 500);
-  const hosts = await allowedHosts(admin);
-  const r = await remoteFetch(buildWfsUrl(cfg, uf, 0, 0, undefined, { municipio, hits: true }), hosts);
-  const m = r.text.match(/numberMatched="(\d+)"/) ?? r.text.match(/"numberMatched"\s*:\s*(\d+)/);
-  const remote = m ? Number(m[1]) : null;
-  return { existing: existing ?? 0, remote };
 }
 
 async function actionPartitionPage(admin: Db, body: Record<string, unknown>, started: number) {
   const { job, cfg, uf } = await loadPartitionContext(admin, body);
   if (job.status === "cancelado") return { cancelled: true, inserted: 0, failed: 0, returned: 0, hasMore: false, processed: job.processed_features ?? 0 };
   if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
-  const municipio = String(body.municipio ?? "");
-  if (!uf || !MUNI_RE.test(municipio) || !supportsMunicipalPartition(cfg)) throw new IngestError("Município inválido");
+  const cell = parseCell(body.cell);
+  if (!uf || !cell || !supportsMunicipalPartition(cfg)) throw new IngestError("Quadrícula inválida");
   const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
   const count = Math.min(cfg.page_size, clampPage(body.page_size, cfg.page_size));
   const dedupe = body.dedupe === true;
@@ -568,26 +540,37 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
 
   let b: Record<string, unknown>;
   try {
-    const r = await remoteFetch(buildWfsUrl(cfg, uf, offset, count, cfg.sort_by, { municipio }), hosts);
+    const r = await remoteFetch(buildWfsUrl(cfg, uf, offset, count, cfg.sort_by, { bbox: cell }), hosts);
     b = parseRemote(r, "O servidor WFS");
   } catch (e) {
     const msg = e instanceof IngestError ? e.message : "Erro inesperado ao consultar a fonte.";
-    await admin.from("integration_jobs").update({ log: `Falha no município ${municipio}: ${msg}` }).eq("id", job.id);
+    await admin.from("integration_jobs").update({ log: `Falha na quadrícula ${body.label ?? ""}: ${msg}` }).eq("id", job.id);
     throw e instanceof IngestError ? e : new IngestError(msg, 502);
   }
   if (!Array.isArray(b.features)) throw new IngestError("O servidor WFS não devolveu uma lista de feições.", 502);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const feats = (b.features as any[]).map((f) => ({ geometry: f?.geometry, properties: (f?.properties ?? {}) as Record<string, unknown> }));
 
+  // cada imóvel pertence à quadrícula que contém o centro do seu retângulo (evita repetir
+  // quem cruza a divisa entre quadrículas) e precisa ser da UF (prefixo do código)
   const field = cfg.uf_filter!.field;
-  const seen = dedupe ? await existingIds(admin, job.layer_id!, municipioPrefix(uf, municipio)) : null;
+  const prefix = `${uf}-`;
+  const [x0, y0, x1, y1] = cell;
+  const mine = feats.filter((f) => {
+    const code = String(f.properties[field] ?? "");
+    if (!code.startsWith(prefix)) return false;
+    const c = geometryBboxCenter(f.geometry);
+    return !!c && c[0] >= x0 && c[0] < x1 && c[1] >= y0 && c[1] < y1;
+  });
+  const seen = dedupe && mine.length > 0
+    ? await existingAmong(admin, job.layer_id!, mine.map((f) => String(f.properties[field])))
+    : null;
   const drop = buildDropRegex(cfg.drop_pattern);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
-  let failed = 0, skipped = 0;
-  for (const f of feats) {
-    const code = String(f.properties[field] ?? "");
-    if (seen && code && seen.has(code)) { skipped++; continue; }
+  let failed = 0;
+  for (const f of mine) {
+    if (seen?.has(String(f.properties[field]))) continue;
     const geom = normalizeGeometry(f.geometry);
     if (!geom) { failed++; continue; }
     const props = cleanProperties(f.properties, drop);
@@ -602,13 +585,15 @@ async function actionPartitionPage(admin: Db, body: Record<string, unknown>, sta
   const processed = (job.processed_features ?? 0) + ins.inserted;
   const failedTotal = (job.failed_features ?? 0) + failed;
   const totalTxt = job.total_features ? `/${job.total_features.toLocaleString("pt-BR")}` : "";
-  const muniTxt = typeof body.label === "string" ? ` · município ${shortText(body.label, 20)}` : "";
-  await admin.from("integration_jobs").update({
-    processed_features: processed, remote_offset: processed, failed_features: failedTotal,
-    log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${muniTxt}.`,
-  }).eq("id", job.id);
+  const cellTxt = typeof body.label === "string" ? ` · quadrícula ${shortText(body.label, 20)}` : "";
+  if (ins.inserted > 0 || offset === 0) {
+    await admin.from("integration_jobs").update({
+      processed_features: processed, remote_offset: processed, failed_features: failedTotal,
+      log: `Gravadas ${processed.toLocaleString("pt-BR")}${totalTxt} feições${cellTxt}.`,
+    }).eq("id", job.id);
+  }
   void started;
-  return { inserted: ins.inserted, failed, skipped, returned: feats.length, hasMore: feats.length >= count, processed, page_size: count };
+  return { inserted: ins.inserted, failed, returned: feats.length, hasMore: feats.length >= count, processed, page_size: count };
 }
 
 // Retoma uma importação que parou com erro (ex.: a fonte ficou fora do ar) a partir de
@@ -677,7 +662,6 @@ export const Route = createFileRoute("/api/public/ingest-remote")({
             case "finish": return json(await actionFinish(admin, user, body));
             case "resume": return json(await actionResume(admin, body));
             case "partitions": return json(await actionPartitions(admin, body));
-            case "partition_check": return json(await actionPartitionCheck(admin, body));
             case "partition_page": return json(await actionPartitionPage(admin, body, started));
             default: return json({ error: "Ação inválida (use start, clear, page ou finish)" }, 400);
           }

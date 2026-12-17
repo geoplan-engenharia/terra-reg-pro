@@ -434,34 +434,28 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
           }
         };
 
-        let municipios: string[] = [];
+        let cells: string[] = [];
         try {
-          municipios = (await withRetry(() => callIngest<{ municipios: string[] }>({ action: "partitions", job_id: jobId }))).municipios ?? [];
+          cells = (await withRetry(() => callIngest<{ cells: string[] }>({ action: "partitions", job_id: jobId }))).cells ?? [];
         } catch (e) {
           if (/cancelada/i.test((e as Error).message)) throw e;
-          municipios = []; // sem lista de municípios: volta ao modo página a página
+          cells = []; // sem quadrículas: volta ao modo página a página
         }
 
-        if (municipios.length > 0) {
-          for (let i = 0; i < municipios.length; i++) {
-            const municipio = municipios[i];
-            if (await jobIsCancelled(jobId)) throw cancelled();
-            let dedupe = false;
-            if (resuming) {
-              const chk = await withRetry(() => callIngest<{ existing: number; remote: number | null }>({
-                action: "partition_check", job_id: jobId, municipio,
-              }));
-              if (chk.remote != null && chk.existing >= chk.remote) continue; // município completo
-              dedupe = chk.existing > 0;
-            }
+        if (cells.length > 0) {
+          // ao retomar, confere no banco quem já existe; numa importação nova não há o que conferir
+          const dedupe = resuming;
+          for (let i = 0; i < cells.length; i++) {
+            const cell = cells[i];
+            if (i % 10 === 0 && await jobIsCancelled(jobId)) throw cancelled();
             let offset = 0;
             let size = pageSize;
             for (;;) {
               const r = await withRetry(async () => {
                 try {
-                  return await callIngest<{ inserted: number; failed: number; returned: number; hasMore: boolean; processed: number; cancelled?: boolean; page_size: number }>({
-                    action: "partition_page", job_id: jobId, municipio, offset, page_size: size, dedupe,
-                    label: `${i + 1}/${municipios.length}`,
+                  return await callIngest<{ inserted: number; failed: number; returned: number; hasMore: boolean; processed: number; cancelled?: boolean }>({
+                    action: "partition_page", job_id: jobId, cell, offset, page_size: size, dedupe,
+                    label: `${i + 1}/${cells.length}`,
                   });
                 } catch (e) {
                   size = Math.max(250, Math.floor(size / 2)); // fonte lenta: página menor
@@ -469,7 +463,7 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
                 }
               });
               if (r.cancelled) throw cancelled();
-              processed = r.processed;
+              processed = Math.max(processed, r.processed);
               failed += r.failed;
               offset += r.returned;
               emit({ phase: "downloading", jobId, processed, total, failed });

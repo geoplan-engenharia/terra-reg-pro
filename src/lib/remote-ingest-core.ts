@@ -134,14 +134,72 @@ export function ufFilterClause(cfg: RemoteConfig, uf: string | null): string | n
 /** Código IBGE de município (7 dígitos) usado para particionar o CAR por município. */
 export const MUNI_RE = /^\d{7}$/;
 
-/** O provedor aceita importação por município? (CAR: código começa com UF-IBGE-) */
+/** O provedor aceita importação particionada? (CAR: código começa com "UF-") */
 export function supportsMunicipalPartition(cfg: RemoteConfig): boolean {
   return cfg.protocol === "wfs" && !cfg.national && cfg.uf_filter?.format === "car_prefix";
 }
 
+// Retângulos aproximados das UFs (lon/lat, com folga). Usados para dividir o estado em
+// quadrículas: a consulta por área usa o índice espacial do GeoServer e é muito mais rápida
+// que filtrar por código. O que cair fora da UF é descartado pelo prefixo do código.
+const UF_BBOX: Record<string, [number, number, number, number]> = {
+  AC: [-74.0, -11.2, -66.5, -7.0], AL: [-38.3, -10.6, -35.1, -8.7], AM: [-73.9, -9.9, -56.0, 2.3],
+  AP: [-54.9, -1.3, -49.8, 4.5], BA: [-46.7, -18.4, -37.3, -8.5], CE: [-41.5, -7.9, -37.2, -2.7],
+  DF: [-48.3, -16.1, -47.3, -15.5], ES: [-41.9, -21.4, -39.6, -17.9], GO: [-53.3, -19.5, -45.9, -12.4],
+  MA: [-48.8, -10.3, -41.8, -1.0], MG: [-51.1, -22.9, -39.8, -14.2], MS: [-58.2, -24.1, -50.9, -17.2],
+  MT: [-61.7, -18.1, -50.2, -7.3], PA: [-58.9, -9.9, -46.0, 2.6], PB: [-38.8, -8.3, -34.8, -6.0],
+  PE: [-41.4, -9.5, -32.4, -3.8], PI: [-46.0, -11.0, -40.4, -2.7], PR: [-54.7, -26.8, -48.0, -22.5],
+  RJ: [-44.9, -23.4, -40.9, -20.7], RN: [-38.6, -7.0, -34.9, -4.8], RO: [-66.9, -13.7, -59.7, -7.9],
+  RR: [-64.9, -1.6, -58.8, 5.3], RS: [-57.7, -33.8, -49.6, -27.0], SC: [-53.9, -29.4, -48.3, -25.9],
+  SE: [-38.3, -11.6, -36.3, -9.5], SP: [-53.2, -25.4, -44.1, -19.7], TO: [-50.8, -13.5, -45.6, -5.1],
+};
+const CELL_DEG = 0.25;
+const PAD_DEG = 0.3;
+
+/** Quadrículas "minx,miny,maxx,maxy" cobrindo a UF. */
+export function ufGridCells(uf: string): string[] {
+  const b = UF_BBOX[uf];
+  if (!b) return [];
+  const [x0, y0, x1, y1] = [b[0] - PAD_DEG, b[1] - PAD_DEG, b[2] + PAD_DEG, b[3] + PAD_DEG];
+  const out: string[] = [];
+  for (let x = x0; x < x1; x += CELL_DEG) {
+    for (let y = y0; y < y1; y += CELL_DEG) {
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      out.push(`${r(x)},${r(y)},${r(x + CELL_DEG)},${r(y + CELL_DEG)}`);
+    }
+  }
+  return out;
+}
+
+export function parseCell(cell: unknown): [number, number, number, number] | null {
+  if (typeof cell !== "string") return null;
+  const v = cell.split(",").map(Number);
+  if (v.length !== 4 || v.some((n) => !Number.isFinite(n))) return null;
+  const [x0, y0, x1, y1] = v;
+  if (x0 < -180 || x1 > 180 || y0 < -90 || y1 > 90 || x1 <= x0 || y1 <= y0 || x1 - x0 > 2 || y1 - y0 > 2) return null;
+  return [x0, y0, x1, y1];
+}
+
+/** Centro do retângulo envolvente de uma geometria GeoJSON (lon, lat). */
+export function geometryBboxCenter(geom: unknown): [number, number] | null {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const walk = (c: unknown): void => {
+    if (Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number") {
+      const x = c[0] as number, y = c[1] as number;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    } else if (Array.isArray(c)) c.forEach(walk);
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = geom as any;
+  if (g?.type === "GeometryCollection") (g.geometries ?? []).forEach((x: { coordinates?: unknown }) => walk(x?.coordinates));
+  else walk(g?.coordinates);
+  return Number.isFinite(minX) ? [(minX + maxX) / 2, (minY + maxY) / 2] : null;
+}
+
 export function buildWfsUrl(
   cfg: RemoteConfig, uf: string | null, offset: number, count: number, sortBy?: string,
-  opts: { municipio?: string; hits?: boolean } = {},
+  opts: { municipio?: string; hits?: boolean; bbox?: [number, number, number, number] } = {},
 ): string {
   const u = new URL(cfg.url);
   const p = u.searchParams;
@@ -158,6 +216,12 @@ export function buildWfsUrl(
     p.set("startIndex", String(offset));
   }
   if (sortBy) p.set("sortBy", sortBy);
+  if (opts.bbox) {
+    // WFS 2.0 com EPSG:4326 em URN usa a ordem lat,lon; sem CQL (o GeoServer não combina os dois)
+    const [x0, y0, x1, y1] = opts.bbox;
+    p.set("bbox", `${y0},${x0},${y1},${x1},urn:ogc:def:crs:EPSG::4326`);
+    return u.toString();
+  }
   const cql = opts.municipio && uf && cfg.uf_filter && MUNI_RE.test(opts.municipio)
     ? `${cfg.uf_filter.field} LIKE '${uf}-${opts.municipio}-%'`
     : ufFilterClause(cfg, uf);
