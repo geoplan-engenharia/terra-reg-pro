@@ -686,13 +686,28 @@ export async function runTilePregeneration(
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error("Sessão expirada");
-    const res = await fetch("/api/public/pregenerate-tiles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ job_id: jobId, restart: restart && first }),
-    });
+    let res: Response | null = null;
+    // body = resposta JSON da rota
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let body: any = {};
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = await fetch("/api/public/pregenerate-tiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ job_id: jobId, restart: restart && first }),
+        });
+        body = await res.json().catch(() => ({}));
+      } catch {
+        res = null;
+      }
+      // erro de rede ou do servidor (tempo esgotado etc.): espera e tenta de novo
+      const retryable = !res || res.status >= 500 || res.status === 429;
+      if (res?.ok || !retryable || attempt >= PAGE_RETRIES) break;
+      await sleep(backoff(attempt));
+    }
     first = false;
-    const body = await res.json().catch(() => ({}));
+    if (!res) throw new Error("Sem conexão com o servidor do GeoTerra.");
     if (!res.ok) throw new Error(body.error ?? `Erro ${res.status}`);
     onProgress?.(body as TileProgress);
     if (body.finished || signal?.cancelled) return body as TileProgress;
