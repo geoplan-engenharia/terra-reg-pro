@@ -64,6 +64,13 @@
       "when": 1797467360832,
       "tag": "0008_search_performance",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797467460833,
+      "tag": "0009_apply_pending_0008",
+      "breakpoints": true
     }
   ]
 }
