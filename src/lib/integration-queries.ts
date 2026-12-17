@@ -369,7 +369,10 @@ async function callIngest<T>(body: Record<string, unknown>): Promise<T> {
   return out as T;
 }
 
-const PAGE_RETRIES = 3;
+// a fonte oficial às vezes fica minutos fora do ar (ex.: HTTP 522 do car.gov.br):
+// esperas de 2 s, 4 s, 8 s ... até 60 s, somando ~5 min antes de desistir
+const PAGE_RETRIES = 8;
+const backoff = (attempt: number) => Math.min(60_000, 2000 * 2 ** attempt);
 const isRetryable = (e: unknown) =>
   e instanceof IngestHttpError ? (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500) : true;
 
@@ -381,21 +384,26 @@ const isRetryable = (e: unknown) =>
 export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { provider: IntegrationProvider; uf?: string | null }): Promise<RemoteIngestResult> => {
+    mutationFn: async (input: { provider?: IntegrationProvider; uf?: string | null; resumeJobId?: string }): Promise<RemoteIngestResult> => {
       const emit = (p: RemoteIngestProgress) => onProgress?.(p);
       emit({ phase: "starting", jobId: null, processed: 0, total: null, failed: 0 });
-      const start = await callIngest<{ job_id: string; layer_id: string; page_size: number }>({
-        action: "start", provider_id: input.provider.id, uf: input.uf ?? undefined,
-      });
+      const resuming = !!input.resumeJobId;
+      const start = resuming
+        ? await callIngest<{ job_id: string; layer_id: string; page_size: number; offset: number; total: number | null }>({
+            action: "resume", job_id: input.resumeJobId,
+          })
+        : await callIngest<{ job_id: string; layer_id: string; page_size: number; offset?: number; total?: number | null }>({
+            action: "start", provider_id: input.provider!.id, uf: input.uf ?? undefined,
+          });
       const jobId = start.job_id;
       qc.invalidateQueries({ queryKey: ["integration_jobs"] });
       const cancelled = () => new Error("Importação cancelada pelo usuário");
 
       try {
-        // limpeza das feições antigas
+        // limpeza das feições antigas (não se aplica ao retomar)
         let removed = 0;
-        emit({ phase: "clearing", jobId, processed: 0, total: null, failed: 0 });
-        for (let attempt = 0; ;) {
+        if (!resuming) emit({ phase: "clearing", jobId, processed: 0, total: null, failed: 0 });
+        for (let attempt = 0; !resuming;) {
           try {
             const r = await callIngest<{ removed: number; done: boolean; cancelled?: boolean }>({ action: "clear", job_id: jobId });
             if (r.cancelled) throw cancelled();
@@ -405,13 +413,13 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
             if (r.done) break;
           } catch (e) {
             if (/cancelada/i.test((e as Error).message) || !isRetryable(e) || ++attempt > PAGE_RETRIES) throw e;
-            await sleep(2000 * 2 ** (attempt - 1));
+            await sleep(backoff(attempt - 1));
           }
         }
 
         // download página a página
-        let processed = 0, failed = 0;
-        let total: number | null = null;
+        let processed = start.offset ?? 0, failed = 0;
+        let total: number | null = start.total ?? null;
         let pageSize = start.page_size || 1000;
         emit({ phase: "downloading", jobId, processed, total, failed });
         for (;;) {
@@ -424,10 +432,10 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
             } catch (e) {
               if (!isRetryable(e) || attempt === PAGE_RETRIES) throw e;
               if (await jobIsCancelled(jobId)) throw cancelled();
-              // fonte lenta: tenta de novo com página menor, esperando 2 s, 4 s, 8 s
-              pageSize = Math.max(50, Math.floor(pageSize / 2));
+              // fonte lenta ou fora do ar: tenta de novo com página menor e espera crescente
+              pageSize = Math.max(250, Math.floor(pageSize / 2));
               emit({ phase: "downloading", jobId, processed, total, failed, retry: attempt + 1 });
-              await sleep(2000 * 2 ** attempt);
+              await sleep(backoff(attempt));
             }
           }
           if (!page || page.cancelled) throw cancelled();

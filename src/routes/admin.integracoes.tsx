@@ -3,14 +3,14 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { useState, useRef, useMemo } from "react";
 import {
   Plug, Plus, Upload, Loader2, CheckCircle2, XCircle, Clock,
-  FileArchive, MapPin, Layers, AlertCircle, X, Trash2, Sparkles, Ban,
+  FileArchive, MapPin, Layers, AlertCircle, X, Trash2, Sparkles, Ban, RotateCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   useIntegrationProviders, useIntegrationJobs, useUpsertProvider,
   useUploadAndIngestSicar, useDeleteIntegrationJob, useCleanupOrphanFiles,
-  useCancelIntegrationJob, usePregenerateTiles,
+  useCancelIntegrationJob, usePregenerateTiles, useRemoteIngest,
   type IntegrationProvider, type IntegrationJobStatus, type IntegrationJob,
   type ImportProgress,
 } from "@/lib/integration-queries";
@@ -48,6 +48,17 @@ function IntegracoesPage() {
   const cancelJob = useCancelIntegrationJob();
   const pregen = usePregenerateTiles();
   const [tilesJobId, setTilesJobId] = useState<string | null>(null);
+  const [resumeInfo, setResumeInfo] = useState<{ jobId: string; text: string } | null>(null);
+  const resumeIngest = useRemoteIngest((p) => {
+    if (!p.jobId) return;
+    const label =
+      p.phase === "downloading"
+        ? `Baixando ${p.processed.toLocaleString("pt-BR")}${p.total ? ` de ${p.total.toLocaleString("pt-BR")}` : ""}${p.retry ? ` (nova tentativa ${p.retry})` : ""}`
+        : p.phase === "finalizing" ? "Finalizando no banco..."
+        : p.phase === "tiles" ? `Gerando tiles ${p.processed.toLocaleString("pt-BR")}${p.total ? `/${p.total.toLocaleString("pt-BR")}` : ""}`
+        : p.phase === "done" ? "Concluído" : "Retomando...";
+    setResumeInfo({ jobId: p.jobId, text: label });
+  });
   const [newOpen, setNewOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<IntegrationProvider | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<IntegrationJob | null>(null);
@@ -280,6 +291,27 @@ function IntegracoesPage() {
                               >
                                 {tilesJobId === j.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Layers className="h-3.5 w-3.5" />}
                                 {j.tiles_status === "parcial" || j.tiles_status === "gerando" ? "Continuar tiles" : "Gerar tiles"}
+                              </button>
+                            )}
+                            {j.status === "erro" && remoteJob && j.layer_id && (j.remote_offset ?? 0) > 0 && (
+                              <button
+                                onClick={async () => {
+                                  setResumeInfo({ jobId: j.id, text: "Retomando..." });
+                                  try {
+                                    const r = await resumeIngest.mutateAsync({ resumeJobId: j.id });
+                                    toast.success(`Importação concluída: ${(r.features ?? 0).toLocaleString("pt-BR")} feições`);
+                                  } catch (e) {
+                                    toast.error(`Importação parou de novo: ${(e as Error).message}. Clique em Retomar para continuar.`);
+                                  } finally {
+                                    setResumeInfo(null);
+                                  }
+                                }}
+                                disabled={resumeIngest.isPending}
+                                title={`Continuar a partir da feição ${(j.remote_offset ?? 0).toLocaleString("pt-BR")}, sem baixar de novo o que já entrou`}
+                                className="inline-flex items-center gap-1 h-7 px-2 rounded border border-border text-[11px] hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition disabled:opacity-30"
+                              >
+                                {resumeInfo?.jobId === j.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCw className="h-3.5 w-3.5" />}
+                                {resumeInfo?.jobId === j.id ? resumeInfo.text : "Retomar"}
                               </button>
                             )}
                             {(j.status === "pendente" || j.status === "processando") && (

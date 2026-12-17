@@ -490,6 +490,26 @@ async function actionPage(admin: Db, body: Record<string, unknown>, started: num
   return { inserted: ins.inserted, failed, offset: newOffset, total, hasMore, page_size: usedCount };
 }
 
+// Retoma uma importação que parou com erro (ex.: a fonte ficou fora do ar) a partir de
+// remote_offset, sem apagar o que já foi gravado.
+async function actionResume(admin: Db, body: Record<string, unknown>) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status !== "erro") throw new IngestError("Só dá para retomar uma execução que parou com erro", 409);
+  if (!job.layer_id || !(job.remote_offset && job.remote_offset > 0)) throw new IngestError("Esta execução não tem progresso salvo para retomar", 409);
+  const { data: busy } = await admin.from("integration_jobs").select("id")
+    .eq("provider_id", job.provider_id).eq("status", "processando").limit(1);
+  if (busy && busy.length > 0) throw new IngestError("Já existe uma importação deste provedor em andamento", 409);
+  const provider = await loadProvider(admin, job.provider_id);
+  let cfg: RemoteConfig;
+  try { cfg = parseRemoteConfig(provider.config); } catch (e) { throw new IngestError((e as Error).message); }
+  await admin.from("integration_jobs").update({
+    status: "processando", error_message: null, finished_at: null,
+    log: `Retomando a partir da feição ${job.remote_offset.toLocaleString("pt-BR")}...`,
+  }).eq("id", job.id);
+  return { job_id: job.id, layer_id: job.layer_id, page_size: cfg.page_size, offset: job.remote_offset, total: job.total_features };
+}
+
 async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) {
   if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
   const job = await loadJob(admin, body.job_id);
@@ -534,6 +554,7 @@ export const Route = createFileRoute("/api/public/ingest-remote")({
             case "clear": return json(await actionClear(admin, user, body, started));
             case "page": return json(await actionPage(admin, body, started));
             case "finish": return json(await actionFinish(admin, user, body));
+            case "resume": return json(await actionResume(admin, body));
             default: return json({ error: "Ação inválida (use start, clear, page ou finish)" }, 400);
           }
         } catch (e) {
