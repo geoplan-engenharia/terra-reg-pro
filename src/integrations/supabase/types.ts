@@ -118,19 +118,26 @@ export type Database = {
           bbox_max_lng: number | null
           bbox_min_lat: number | null
           bbox_min_lng: number | null
+          ccir: string | null
           centroid_3857: unknown
+          certificacao: string | null
+          cns: string | null
           created_at: string
           data_source_key: string
+          denominacao: string | null
           external_id: string | null
           geometry: unknown
           geometry_3857: unknown
           geometry_3857_low: unknown
-          geometry_geojson: NonNullable<Json>
+          geometry_geojson: Json | null
           id: string
           layer_id: string
+          matriculas: string[] | null
           municipality: string | null
+          municipality_norm: string | null
           properties_json: NonNullable<Json>
           source_updated_at: string | null
+          status_label: string | null
           uf: string | null
         }
         ComputedFields: never
@@ -140,19 +147,26 @@ export type Database = {
           bbox_max_lng?: number | null
           bbox_min_lat?: number | null
           bbox_min_lng?: number | null
+          ccir?: string | null
           centroid_3857?: unknown
+          certificacao?: string | null
+          cns?: string | null
           created_at?: string
           data_source_key: string
+          denominacao?: string | null
           external_id?: string | null
           geometry?: unknown
           geometry_3857?: unknown
           geometry_3857_low?: unknown
-          geometry_geojson: NonNullable<Json>
+          geometry_geojson?: Json | null
           id?: string
           layer_id: string
+          matriculas?: string[] | null
           municipality?: string | null
+          municipality_norm?: string | null
           properties_json?: NonNullable<Json>
           source_updated_at?: string | null
+          status_label?: string | null
           uf?: string | null
         }
         Update: {
@@ -161,19 +175,26 @@ export type Database = {
           bbox_max_lng?: number | null
           bbox_min_lat?: number | null
           bbox_min_lng?: number | null
+          ccir?: string | null
           centroid_3857?: unknown
+          certificacao?: string | null
+          cns?: string | null
           created_at?: string
           data_source_key?: string
+          denominacao?: string | null
           external_id?: string | null
           geometry?: unknown
           geometry_3857?: unknown
           geometry_3857_low?: unknown
-          geometry_geojson?: NonNullable<Json>
+          geometry_geojson?: Json | null
           id?: string
           layer_id?: string
+          matriculas?: string[] | null
           municipality?: string | null
+          municipality_norm?: string | null
           properties_json?: NonNullable<Json>
           source_updated_at?: string | null
+          status_label?: string | null
           uf?: string | null
         }
         Relationships: [
@@ -215,45 +236,66 @@ export type Database = {
       }
       data_layers: {
         Row: {
+          attribution: string | null
           color: string
           created_at: string
           data_source_key: string
           description: string | null
+          extent: Json | null
+          feature_count: number
           geometry_type: Database["public"]["Enums"]["layer_geometry_type"]
+          group_key: string | null
           id: string
+          kind: string
           last_sync_at: string | null
           layer_type: Database["public"]["Enums"]["layer_type"]
           name: string
+          sort_order: number
           status: Database["public"]["Enums"]["data_layer_status"]
+          uf: string | null
           updated_at: string
           visible_to_users: boolean
         }
         ComputedFields: never
         Insert: {
+          attribution?: string | null
           color?: string
           created_at?: string
           data_source_key: string
           description?: string | null
+          extent?: Json | null
+          feature_count?: number
           geometry_type?: Database["public"]["Enums"]["layer_geometry_type"]
+          group_key?: string | null
           id?: string
+          kind?: string
           last_sync_at?: string | null
           layer_type?: Database["public"]["Enums"]["layer_type"]
           name: string
+          sort_order?: number
           status?: Database["public"]["Enums"]["data_layer_status"]
+          uf?: string | null
           updated_at?: string
           visible_to_users?: boolean
         }
         Update: {
+          attribution?: string | null
           color?: string
           created_at?: string
           data_source_key?: string
           description?: string | null
+          extent?: Json | null
+          feature_count?: number
           geometry_type?: Database["public"]["Enums"]["layer_geometry_type"]
+          group_key?: string | null
           id?: string
+          kind?: string
           last_sync_at?: string | null
           layer_type?: Database["public"]["Enums"]["layer_type"]
           name?: string
+          sort_order?: number
           status?: Database["public"]["Enums"]["data_layer_status"]
+          uf?: string | null
           updated_at?: string
           visible_to_users?: boolean
         }
@@ -527,6 +569,7 @@ export type Database = {
           processed_features: number
           properties_linked: number
           provider_id: string
+          remote_offset: number
           source_label: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["integration_job_status"]
@@ -555,6 +598,7 @@ export type Database = {
           processed_features?: number
           properties_linked?: number
           provider_id: string
+          remote_offset?: number
           source_label?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["integration_job_status"]
@@ -582,6 +626,7 @@ export type Database = {
           processed_features?: number
           properties_linked?: number
           provider_id?: string
+          remote_offset?: number
           source_label?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["integration_job_status"]
@@ -615,6 +660,7 @@ export type Database = {
           id: string
           key: string
           kind: Database["public"]["Enums"]["integration_provider_kind"]
+          layer_kind: string | null
           layer_type: Database["public"]["Enums"]["layer_type"]
           name: string
           status: Database["public"]["Enums"]["integration_provider_status"]
@@ -630,6 +676,7 @@ export type Database = {
           id?: string
           key: string
           kind?: Database["public"]["Enums"]["integration_provider_kind"]
+          layer_kind?: string | null
           layer_type?: Database["public"]["Enums"]["layer_type"]
           name: string
           status?: Database["public"]["Enums"]["integration_provider_status"]
@@ -644,10 +691,39 @@ export type Database = {
           id?: string
           key?: string
           kind?: Database["public"]["Enums"]["integration_provider_kind"]
+          layer_kind?: string | null
           layer_type?: Database["public"]["Enums"]["layer_type"]
           name?: string
           status?: Database["public"]["Enums"]["integration_provider_status"]
           updated_at?: string
+        }
+        Relationships: []
+      }
+      intel_usage: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          organization_id: string | null
+          ref: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          id?: number
+          organization_id?: string | null
+          ref?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: number
+          organization_id?: string | null
+          ref?: string | null
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -699,8 +775,12 @@ export type Database = {
           alert_date: string
           alert_type: string
           created_at: string
+          dedupe_key: string | null
           description: string | null
+          details: Json | null
+          feature_id: string | null
           id: string
+          layer_id: string | null
           organization_id: string
           property_id: string
           resolved_at: string | null
@@ -714,8 +794,12 @@ export type Database = {
           alert_date?: string
           alert_type: string
           created_at?: string
+          dedupe_key?: string | null
           description?: string | null
+          details?: Json | null
+          feature_id?: string | null
           id?: string
+          layer_id?: string | null
           organization_id: string
           property_id: string
           resolved_at?: string | null
@@ -728,8 +812,12 @@ export type Database = {
           alert_date?: string
           alert_type?: string
           created_at?: string
+          dedupe_key?: string | null
           description?: string | null
+          details?: Json | null
+          feature_id?: string | null
           id?: string
+          layer_id?: string | null
           organization_id?: string
           property_id?: string
           resolved_at?: string | null
@@ -1009,6 +1097,7 @@ export type Database = {
           bbox: Json | null
           created_at: string
           geojson: NonNullable<Json>
+          geom: unknown
           id: string
           organization_id: string
           property_id: string
@@ -1019,6 +1108,7 @@ export type Database = {
           bbox?: Json | null
           created_at?: string
           geojson: NonNullable<Json>
+          geom?: unknown
           id?: string
           organization_id: string
           property_id: string
@@ -1028,6 +1118,7 @@ export type Database = {
           bbox?: Json | null
           created_at?: string
           geojson?: NonNullable<Json>
+          geom?: unknown
           id?: string
           organization_id?: string
           property_id?: string
@@ -1045,6 +1136,49 @@ export type Database = {
             foreignKeyName: "property_geometries_property_id_fkey"
             columns: ["property_id"]
             isOneToOne: false
+            referencedRelation: "rural_properties"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      property_monitor_state: {
+        Row: {
+          car_status: string | null
+          intel: Json | null
+          last_run_at: string
+          organization_id: string
+          property_id: string
+          summary: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          car_status?: string | null
+          intel?: Json | null
+          last_run_at?: string
+          organization_id: string
+          property_id: string
+          summary?: Json | null
+        }
+        Update: {
+          car_status?: string | null
+          intel?: Json | null
+          last_run_at?: string
+          organization_id?: string
+          property_id?: string
+          summary?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "property_monitor_state_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "property_monitor_state_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: true
             referencedRelation: "rural_properties"
             referencedColumns: ["id"]
           },
@@ -1503,10 +1637,19 @@ export type Database = {
       }
     }
     Functions: {
+      _autofill_matricula: {
+        Args: { _intel: Json; _property_id: string }
+        Returns: undefined
+      }
       _coords_minmax: {
         Args: { mn: number[]; mx: number[]; node: Json }
         Returns: Record<string, unknown>
       }
+      _intel_core: {
+        Args: { _exclude?: string; _include_hidden?: boolean; _subj: unknown }
+        Returns: Json
+      }
+      _org_has_access: { Args: { _org_id: string }; Returns: boolean }
       _postgis_deprecate: {
         Args: { newname: string; oldname: string; version: string }
         Returns: undefined
@@ -1530,6 +1673,19 @@ export type Database = {
       _postgis_stats: {
         Args: { ""?: string; att_name: string; tbl: unknown }
         Returns: string
+      }
+      _property_subject: { Args: { _property_id: string }; Returns: unknown }
+      _refresh_license_alerts_impl: {
+        Args: { _license_id: string }
+        Returns: undefined
+      }
+      _run_property_diagnostics_impl: {
+        Args: { _property_id: string }
+        Returns: undefined
+      }
+      _run_property_monitoring: {
+        Args: { _property_id: string }
+        Returns: number
       }
       _st_3dintersects: {
         Args: { geom1: unknown; geom2: unknown }
@@ -1674,6 +1830,10 @@ export type Database = {
           roles: string[]
         }[]
       }
+      clear_layer_features_batch: {
+        Args: { _layer_id: string; _limit?: number }
+        Returns: number
+      }
       current_org_id: { Args: Record<PropertyKey, never>; Returns: string }
       disablelongtransactions: {
         Args: Record<PropertyKey, never>
@@ -1714,7 +1874,9 @@ export type Database = {
         Returns: string
       }
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      finalize_layer_import: { Args: { _job_id: string }; Returns: Json }
       geojson_bbox: { Args: { geom: Json }; Returns: number[] }
+      geojson_to_geom: { Args: { _g: Json }; Returns: unknown }
       geometry: { Args: { "": string }; Returns: unknown }
       geometry_above: {
         Args: { geom1: unknown; geom2: unknown }
@@ -1821,19 +1983,26 @@ export type Database = {
           bbox_max_lng: number | null
           bbox_min_lat: number | null
           bbox_min_lng: number | null
+          ccir: string | null
           centroid_3857: unknown
+          certificacao: string | null
+          cns: string | null
           created_at: string
           data_source_key: string
+          denominacao: string | null
           external_id: string | null
           geometry: unknown
           geometry_3857: unknown
           geometry_3857_low: unknown
-          geometry_geojson: NonNullable<Json>
+          geometry_geojson: Json | null
           id: string
           layer_id: string
+          matriculas: string[] | null
           municipality: string | null
+          municipality_norm: string | null
           properties_json: NonNullable<Json>
           source_updated_at: string | null
+          status_label: string | null
           uf: string | null
         }[]
         SetofOptions: {
@@ -1843,6 +2012,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_feature_details: { Args: { _feature_id: string }; Returns: Json }
       get_features_density: {
         Args: { _layer_id: string; _limit?: number }
         Returns: {
@@ -1851,42 +2021,15 @@ export type Database = {
           lng: number
         }[]
       }
-      get_features_in_bbox: {
-        Args: {
-          _layer_id: string
-          _max_lat: number
-          _max_lng: number
-          _min_lat: number
-          _min_lng: number
-          _zoom: number
-        }
+      get_invite_preview: {
+        Args: { _token: string }
         Returns: {
-          area_ha: number | null
-          bbox_max_lat: number | null
-          bbox_max_lng: number | null
-          bbox_min_lat: number | null
-          bbox_min_lng: number | null
-          centroid_3857: unknown
-          created_at: string
-          data_source_key: string
-          external_id: string | null
-          geometry: unknown
-          geometry_3857: unknown
-          geometry_3857_low: unknown
-          geometry_geojson: NonNullable<Json>
-          id: string
-          layer_id: string
-          municipality: string | null
-          properties_json: NonNullable<Json>
-          source_updated_at: string | null
-          uf: string | null
+          email: string
+          expires_at: string
+          organization_name: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: Database["public"]["Enums"]["invite_status"]
         }[]
-        SetofOptions: {
-          from: "*"
-          to: "data_layer_features"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       get_layer_extent_3857: {
         Args: { _layer_id: string }
@@ -1902,6 +2045,7 @@ export type Database = {
         Returns: string
       }
       gettransactionid: { Args: Record<PropertyKey, never>; Returns: unknown }
+      has_active_access: { Args: Record<PropertyKey, never>; Returns: boolean }
       has_any_role: {
         Args: {
           _roles: Database["public"]["Enums"]["app_role"][]
@@ -1922,6 +2066,12 @@ export type Database = {
       }
       is_org_member: { Args: { _org_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id?: string }; Returns: boolean }
+      is_user_in_org: {
+        Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      jsonb_pick: { Args: { _j: Json; _keys: string[] }; Returns: string }
+      layer_kind_group: { Args: { _kind: string }; Returns: string }
       link_car_features_to_properties: {
         Args: { _layer_id: string }
         Returns: number
@@ -1930,6 +2080,8 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      norm_txt: { Args: { _t: string }; Returns: string }
+      normalize_matriculas: { Args: { _raw: string }; Returns: string[] }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
@@ -2012,13 +2164,25 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      property_intel: {
+        Args: { _feature_id?: string; _geojson?: Json; _property_id?: string }
+        Returns: Json
+      }
+      refresh_layer_stats: { Args: { _layer_id: string }; Returns: undefined }
       refresh_license_alerts: {
         Args: { _license_id: string }
         Returns: undefined
       }
+      refresh_property_intel: { Args: { _property_id: string }; Returns: Json }
+      run_monitoring_all: { Args: { _layer_id?: string }; Returns: Json }
+      run_org_monitoring: { Args: Record<PropertyKey, never>; Returns: Json }
       run_property_diagnostics: {
         Args: { _property_id: string }
         Returns: undefined
+      }
+      run_property_monitoring: {
+        Args: { _property_id: string }
+        Returns: number
       }
       run_simulated_sync: {
         Args: { _data_source_key: string; _property_id?: string }
@@ -2028,10 +2192,32 @@ export type Database = {
         Args: { _id_type?: string; _identifier: string }
         Returns: Json
       }
+      search_properties: {
+        Args: { _limit?: number; _municipio?: string; _q: string; _uf?: string }
+        Returns: {
+          area_ha: number
+          bbox: number[]
+          ccir: string
+          certificacao: string
+          denominacao: string
+          external_id: string
+          feature_id: string
+          kind: string
+          layer_id: string
+          layer_name: string
+          match_type: string
+          matriculas: string[]
+          municipality: string
+          status_label: string
+          uf: string
+        }[]
+      }
       seed_default_diagnostic_rules: {
         Args: { _org_id: string }
         Returns: undefined
       }
+      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
       st_3dclosestpoint: {
         Args: { geom1: unknown; geom2: unknown }
         Returns: unknown
