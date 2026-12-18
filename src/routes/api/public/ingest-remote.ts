@@ -741,13 +741,62 @@ async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) 
   return data ?? {};
 }
 
+// Envio de glebas do SICOR a partir da página de dados abertos do Banco Central: o site do
+// BCB recusa downloads feitos por servidor, então o navegador do super admin baixa os arquivos
+// lá mesmo e manda as glebas para cá. Essa página não tem a sessão do GeoTerra, por isso o
+// envio usa um código de uso único gravado na própria execução (integration_jobs.storage_path
+// = "upload-token:<código>"), aceito só enquanto ela está em andamento e só para client_rows.
+const UPLOAD_ORIGINS = new Set(["https://www.bcb.gov.br", "https://bcb.gov.br"]);
+const UPLOAD_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+function uploadCors(request: Request): Record<string, string> {
+  const o = request.headers.get("origin");
+  return o && UPLOAD_ORIGINS.has(o)
+    ? { "Access-Control-Allow-Origin": o, Vary: "Origin", "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "600" }
+    : {};
+}
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function handleTokenUpload(request: Request): Promise<Response> {
+  const cors = uploadCors(request);
+  const reply = (b: unknown, status = 200) => Response.json(b, { status, headers: { "Cache-Control": "no-store", ...cors } });
+  if (!cors["Access-Control-Allow-Origin"]) return reply({ error: "Não autenticado" }, 401);
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await request.json();
+    if (!parsed || typeof parsed !== "object") throw new Error();
+    body = parsed as Record<string, unknown>;
+  } catch { return reply({ error: "JSON inválido" }, 400); }
+  const tok = typeof body.upload_token === "string" ? body.upload_token : "";
+  if (body.action !== "client_rows" || !UPLOAD_TOKEN_RE.test(tok)) return reply({ error: "Não autenticado" }, 401);
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) return reply({ error: "job_id inválido" }, 400);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin = supabaseAdmin as Db;
+  const { data: job } = await admin.from("integration_jobs").select("storage_path, status").eq("id", body.job_id).maybeSingle();
+  if (!job?.storage_path || job.status !== "processando" || !sameText(String(job.storage_path), `upload-token:${tok}`)) {
+    return reply({ error: "Código de envio inválido ou execução encerrada" }, 401);
+  }
+  try {
+    return reply(await actionClientRows(admin, body));
+  } catch (e) {
+    if (e instanceof IngestError) return reply({ error: e.message }, e.status);
+    console.error("ingest-remote upload", e);
+    return reply({ error: "Erro interno na importação. Tente novamente." }, 500);
+  }
+}
+
 export const Route = createFileRoute("/api/public/ingest-remote")({
   server: {
     handlers: {
+      OPTIONS: async ({ request }) => new Response(null, { status: 204, headers: uploadCors(request) }),
       POST: async ({ request }) => {
         const started = Date.now();
         const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-        if (!token) return json({ error: "Não autenticado" }, 401);
+        if (!token) return handleTokenUpload(request);
         const url = process.env.SUPABASE_URL!;
         const key = process.env.SUPABASE_PUBLISHABLE_KEY!;
         const user: Db = createClient(url, key, {
