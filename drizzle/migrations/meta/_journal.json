@@ -71,6 +71,13 @@
       "when": 1797467460833,
       "tag": "0009_apply_pending_0008",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797592310962,
+      "tag": "0010_access_enforcement",
+      "breakpoints": true
     }
   ]
 }
