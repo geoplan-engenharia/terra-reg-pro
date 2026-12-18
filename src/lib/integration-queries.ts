@@ -394,7 +394,7 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
         ? await callIngest<{ job_id: string; layer_id: string; page_size: number; offset: number; total: number | null }>({
             action: "resume", job_id: input.resumeJobId,
           })
-        : await callIngest<{ job_id: string; layer_id: string; page_size: number; offset?: number; total?: number | null }>({
+        : await callIngest<{ job_id: string; layer_id: string; page_size: number; offset?: number; total?: number | null; protocol?: string; years?: number[] | null; uf?: string | null }>({
             action: "start", provider_id: input.provider!.id, uf: input.uf ?? undefined,
           });
       const jobId = start.job_id;
@@ -437,14 +437,26 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
         };
 
         let cells: string[] = [];
-        try {
+        const st = start as { protocol?: string; years?: number[] | null; uf?: string | null };
+        if (st.protocol === "sicor") {
+          // crédito rural: o navegador lê os arquivos do Banco Central e manda as glebas prontas
+          const { runSicorIngest } = await import("@/lib/sicor-ingest");
+          const r = await runSicorIngest({
+            jobId, uf: st.uf ?? input.uf ?? "", years: st.years ?? [],
+            call: callIngest, isCancelled: () => jobIsCancelled(jobId), sleep: async (ms) => { await sleep(ms); },
+            onProgress: (p) => emit({ phase: "downloading", jobId, processed: p.stage === "enviando" ? p.done : 0, total: p.stage === "enviando" ? p.total : null, failed: p.failed }),
+          });
+          processed = r.inserted; failed = r.failed; total = r.total;
+        } else try {
           cells = (await withRetry(() => callIngest<{ cells: string[] }>({ action: "partitions", job_id: jobId }))).cells ?? [];
         } catch (e) {
           if (/cancelada/i.test((e as Error).message)) throw e;
           cells = []; // sem quadrículas: volta ao modo página a página
         }
 
-        if (cells.length > 0) {
+        if (st.protocol === "sicor") {
+          // já gravado acima
+        } else if (cells.length > 0) {
           // ao retomar, confere no banco quem já existe; numa importação nova não há o que conferir
           const dedupe = resuming;
           for (let i = 0; i < cells.length; i++) {

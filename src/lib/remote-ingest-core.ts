@@ -36,7 +36,7 @@ export function isRemoteProvider(p: { config?: Record<string, unknown> | null })
   return proto === "wfs" || proto === "arcgis";
 }
 
-export type RemoteProtocol = "wfs" | "arcgis";
+export type RemoteProtocol = "wfs" | "arcgis" | "sicor";
 export type UfFilterFormat = "ibge" | "sigla" | "car_prefix";
 
 export interface RemoteConfig {
@@ -51,6 +51,8 @@ export interface RemoteConfig {
   attribution?: string;
   drop_pattern?: string;
   sort_by?: string;
+  /** sicor: anos dos arquivos do Banco Central a importar (ex.: [2025, 2026]) */
+  years?: number[];
 }
 
 export const MIN_PAGE = 50;
@@ -69,8 +71,8 @@ export function clampPage(n: unknown, fallback = 1000): number {
 export function parseRemoteConfig(raw: unknown): RemoteConfig {
   const c = (raw ?? {}) as Record<string, unknown>;
   const protocol = c.protocol;
-  if (protocol !== "wfs" && protocol !== "arcgis") {
-    throw new Error("Provedor sem protocolo de importação automática (wfs/arcgis)");
+  if (protocol !== "wfs" && protocol !== "arcgis" && protocol !== "sicor") {
+    throw new Error("Provedor sem protocolo de importação automática (wfs/arcgis/sicor)");
   }
   const url = typeof c.url === "string" ? c.url.trim() : "";
   if (!url) throw new Error("Provedor sem URL configurada");
@@ -105,7 +107,19 @@ export function parseRemoteConfig(raw: unknown): RemoteConfig {
     attribution: typeof c.attribution === "string" ? c.attribution : undefined,
     drop_pattern: typeof c.drop_pattern === "string" ? c.drop_pattern : undefined,
     sort_by: sortBy,
+    years: protocol === "sicor" ? sicorYears(c.years) : undefined,
   };
+}
+
+/** Anos válidos dos arquivos do SICOR (2013 em diante), no máximo 6 por importação. */
+function sicorYears(raw: unknown): number[] {
+  const now = new Date().getFullYear();
+  const ys = (Array.isArray(raw) ? raw : [now - 1, now])
+    .map((y) => Math.floor(Number(y)))
+    .filter((y) => Number.isFinite(y) && y >= 2013 && y <= now);
+  const out = [...new Set(ys)].sort().slice(-6);
+  if (out.length === 0) throw new Error("Provedor SICOR sem anos válidos");
+  return out;
 }
 
 export function normalizeUf(uf: unknown): string | null {

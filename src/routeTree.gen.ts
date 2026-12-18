@@ -35,6 +35,7 @@ import { Route as AdminPlanosRouteImport } from './routes/admin.planos'
 import { Route as AdminUsuariosRouteImport } from './routes/admin.usuarios'
 import { Route as ApiPublicIngestRemoteRouteImport } from './routes/api/public/ingest-remote'
 import { Route as ApiPublicPregenerateTilesRouteImport } from './routes/api/public/pregenerate-tiles'
+import { Route as ApiPublicSicorFileRouteImport } from './routes/api/public/sicor-file'
 import { Route as ApiPublicVectorTileRouteImport } from './routes/api/public/vector-tile'
 
 const IndexRoute = IndexRouteImport.update({
@@ -168,6 +169,11 @@ const ApiPublicPregenerateTilesRoute =
     path: '/api/public/pregenerate-tiles',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicSicorFileRoute = ApiPublicSicorFileRouteImport.update({
+  id: '/api/public/sicor-file',
+  path: '/api/public/sicor-file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicVectorTileRoute = ApiPublicVectorTileRouteImport.update({
   id: '/api/public/vector-tile',
   path: '/api/public/vector-tile',
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
+  '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
 export interface FileRoutesByTo {
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
+  '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
 export interface FileRoutesById {
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
+  '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
 }
 export interface FileRouteTypes {
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
+    | '/api/public/sicor-file'
     | '/api/public/vector-tile'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
+    | '/api/public/sicor-file'
     | '/api/public/vector-tile'
   id:
     | '__root__'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/api/public/ingest-remote'
     | '/api/public/pregenerate-tiles'
+    | '/api/public/sicor-file'
     | '/api/public/vector-tile'
   fileRoutesById: FileRoutesById
 }
@@ -369,6 +381,7 @@ export interface RootRouteChildren {
   AcceptInviteTokenRoute: typeof AcceptInviteTokenRoute
   ApiPublicIngestRemoteRoute: typeof ApiPublicIngestRemoteRoute
   ApiPublicPregenerateTilesRoute: typeof ApiPublicPregenerateTilesRoute
+  ApiPublicSicorFileRoute: typeof ApiPublicSicorFileRoute
   ApiPublicVectorTileRoute: typeof ApiPublicVectorTileRoute
 }
 
@@ -556,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPregenerateTilesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/sicor-file': {
+      id: '/api/public/sicor-file'
+      path: '/api/public/sicor-file'
+      fullPath: '/api/public/sicor-file'
+      preLoaderRoute: typeof ApiPublicSicorFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/vector-tile': {
       id: '/api/public/vector-tile'
       path: '/api/public/vector-tile'
@@ -609,17 +629,9 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptInviteTokenRoute: AcceptInviteTokenRoute,
   ApiPublicIngestRemoteRoute: ApiPublicIngestRemoteRoute,
   ApiPublicPregenerateTilesRoute: ApiPublicPregenerateTilesRoute,
+  ApiPublicSicorFileRoute: ApiPublicSicorFileRoute,
   ApiPublicVectorTileRoute: ApiPublicVectorTileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

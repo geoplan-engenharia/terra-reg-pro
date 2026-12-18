@@ -394,7 +394,69 @@ async function actionStart(admin: Db, userId: string, body: Record<string, unkno
     log: "Preparando importação automática...",
   }).select("id").single();
   if (jobErr) throw new IngestError(`Falha ao criar a execução: ${jobErr.message}`, 500);
-  return { job_id: job.id as string, layer_id: layerId, layer_name: name, page_size: cfg.page_size };
+  return {
+    job_id: job.id as string, layer_id: layerId, layer_name: name, page_size: cfg.page_size,
+    protocol: cfg.protocol, years: cfg.years ?? null, uf,
+  };
+}
+
+// Fontes que o navegador lê e filtra sozinho (arquivos do SICOR/Banco Central, centenas de MB):
+// o navegador manda as feições prontas em lotes e a rota só valida e grava.
+//   {action:"client_rows", job_id, features:[{id, geometry, properties}], log?, total?}
+const CLIENT_ROWS_MAX = 500;
+const CLIENT_PROPS_MAX = 16_000;
+async function actionClientRows(admin: Db, body: Record<string, unknown>) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status === "cancelado") return { cancelled: true, inserted: 0, failed: 0, processed: job.processed_features ?? 0 };
+  if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
+  const provider = await loadProvider(admin, job.provider_id);
+  let cfg: RemoteConfig;
+  try { cfg = parseRemoteConfig(provider.config); } catch (e) { throw new IngestError((e as Error).message); }
+  if (cfg.protocol !== "sicor") throw new IngestError("Este provedor não aceita envio de feições pelo navegador");
+  const list = Array.isArray(body.features) ? body.features : [];
+  if (list.length > CLIENT_ROWS_MAX) throw new IngestError(`No máximo ${CLIENT_ROWS_MAX} feições por lote`);
+  const log = typeof body.log === "string" ? shortText(body.log, 300) : null;
+  const total = Number.isFinite(Number(body.total)) && Number(body.total) > 0 ? Math.floor(Number(body.total)) : null;
+
+  if (list.length === 0) {
+    if (log || total) {
+      await admin.from("integration_jobs").update({
+        ...(log ? { log } : {}), ...(total ? { total_features: total } : {}),
+      }).eq("id", job.id);
+    }
+    return { cancelled: false, inserted: 0, failed: 0, processed: job.processed_features ?? 0 };
+  }
+
+  const { data: layer } = await admin.from("data_layers").select("data_source_key").eq("id", job.layer_id!).maybeSingle();
+  if (!layer?.data_source_key) throw new IngestError("Camada da execução não encontrada", 404);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows: any[] = [];
+  let failed = 0;
+  for (const raw of list as Record<string, unknown>[]) {
+    const id = typeof raw?.id === "string" ? raw.id.slice(0, 80) : null;
+    const geom = normalizeGeometry(raw?.geometry);
+    const props = raw?.properties && typeof raw.properties === "object" && !Array.isArray(raw.properties)
+      ? raw.properties as Record<string, unknown> : {};
+    if (!id || !geom || JSON.stringify(props).length > CLIENT_PROPS_MAX) { failed++; continue; }
+    rows.push({
+      layer_id: job.layer_id, data_source_key: layer.data_source_key, external_id: id,
+      geometry_geojson: geom, properties_json: props, municipality: null, uf: job.uf,
+      area_ha: areaHa(geom),
+    });
+  }
+  const ins = await insertRows(admin, rows);
+  failed += ins.failed;
+  const processed = (job.processed_features ?? 0) + ins.inserted;
+  const failedTotal = (job.failed_features ?? 0) + failed;
+  const totalNow = total ?? job.total_features;
+  await admin.from("integration_jobs").update({
+    processed_features: processed, remote_offset: processed, failed_features: failedTotal,
+    ...(total ? { total_features: total } : {}),
+    log: log ?? `Gravadas ${processed.toLocaleString("pt-BR")}${totalNow ? `/${totalNow.toLocaleString("pt-BR")}` : ""} glebas.`
+      + (ins.lastError ? ` Último erro ao gravar: ${shortText(ins.lastError, 160)}` : ""),
+  }).eq("id", job.id);
+  return { cancelled: false, inserted: ins.inserted, failed, processed };
 }
 
 async function actionClear(admin: Db, user: Db, body: Record<string, unknown>, started: number) {
@@ -647,6 +709,12 @@ async function actionResume(admin: Db, body: Record<string, unknown>) {
   const job = await loadJob(admin, body.job_id);
   if (job.status !== "erro" && job.status !== "cancelado") throw new IngestError("Só dá para retomar uma execução que parou com erro ou foi cancelada", 409);
   if (!job.layer_id || !(job.remote_offset && job.remote_offset > 0)) throw new IngestError("Esta execução não tem progresso salvo para retomar", 409);
+  {
+    const p = await loadProvider(admin, job.provider_id);
+    if ((p.config as { protocol?: string } | null)?.protocol === "sicor") {
+      throw new IngestError("A importação do crédito rural não pode ser retomada: importe de novo (ela recomeça do zero).", 409);
+    }
+  }
   const { data: busy } = await admin.from("integration_jobs").select("id")
     .eq("provider_id", job.provider_id).eq("status", "processando").limit(1);
   if (busy && busy.length > 0) throw new IngestError("Já existe uma importação deste provedor em andamento", 409);
@@ -710,6 +778,7 @@ export const Route = createFileRoute("/api/public/ingest-remote")({
             case "resume": return json(await actionResume(admin, body));
             case "partitions": return json(await actionPartitions(admin, body));
             case "partition_page": return json(await actionPartitionPage(admin, body, started));
+            case "client_rows": return json(await actionClientRows(admin, body));
             default: return json({ error: "Ação inválida (use start, clear, page ou finish)" }, 400);
           }
         } catch (e) {
