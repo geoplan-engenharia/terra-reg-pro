@@ -25,7 +25,8 @@ export function FichaCredito({ featureId, preview, onClose }: { featureId: strin
   const p = (det?.properties_json ?? {}) as Record<string, unknown>;
   const ops = (Array.isArray(p.operacoes) ? p.operacoes : []) as Operacao[];
   const total = typeof p.valor_total === "number" ? p.valor_total : ops.reduce((s, o) => s + (o.valor ?? 0), 0);
-  const nOps = typeof p["Operações"] === "number" ? (p["Operações"] as number) : ops.length;
+  const nOps = typeof p["Operações vigentes"] === "number" ? (p["Operações vigentes"] as number)
+    : typeof p["Operações"] === "number" ? (p["Operações"] as number) : ops.length;
   const emVigor = ops.filter((o) => vigente(o.vencimento)).length;
   const title = det?.denominacao ?? preview?.title ?? "Gleba financiada";
 
