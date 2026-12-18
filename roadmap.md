@@ -15,14 +15,16 @@
   parceria/licença).
 - [ ] Imagem de satélite do Google (Map Tiles API oficial, chave paga) como opção de mapa base.
 - [ ] Novas bases: crédito rural (achar fonte pública com glebas), SNCI (certificações antigas do INCRA),
-  outros estados (CAR + SIGEF), DETER Cerrado.
-- [ ] Embargos IBAMA AC: 35 de 4.230 não entraram (geometria inválida na fonte); conferir.
+  outros estados (CAR + SIGEF; usuário decidiu em 18/12 ficar só em PR e AC por enquanto), DETER Cerrado.
 - [ ] Finalização de importações grandes estoura o tempo do banco (`finalize_layer_import`): manter
   `feature_count`/`extent` incrementais para não depender de contagem total.
 - [ ] Importações ainda rodam no navegador; avaliar execução no servidor (plano pago do Cloudflare Workers).
 - [ ] Banco no plano Mini desde 17/12. Reavaliar (Mini x Small) quando houver clientes ou mais estados.
 
 ## Feito
+
+- [x] Embargos IBAMA AC: os 35 que faltam (de 4.230) não têm polígono na própria base do IBAMA (conferido em 18/12).
+- [x] Provedor novo "INPE — PRODES Amazônia Legal" (prodes-legal-amz:yearly_deforestation); importação do AC em 18/12.
 
 - [x] Diagnose preview tile logs and document the route's silent error paths.
 - [x] Assess database pressure, compare costs, and save the evidence report.
