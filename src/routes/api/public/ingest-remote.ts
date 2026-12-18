@@ -275,12 +275,19 @@ async function insertRows(admin: Db, rows: any[]): Promise<{ inserted: number; f
     const { error } = await admin.from("data_layer_features").insert(part);
     if (!error) { inserted += part.length; continue; }
     lastError = error.message;
-    // uma geometria ruim derruba o lote inteiro: tenta em pedaços menores
-    for (let j = 0; j < part.length; j += 50) {
-      const sub = part.slice(j, j + 50);
-      const { error: e2 } = await admin.from("data_layer_features").insert(sub);
-      if (e2) { failed += sub.length; lastError = e2.message; } else inserted += sub.length;
-    }
+    // uma geometria ruim, ou polígonos enormes (unidades de conservação) que estouram o tempo
+    // do banco, derrubam o lote inteiro: tenta em pedaços cada vez menores, até um por vez
+    const tryChunks = async (rowsIn: unknown[], size: number): Promise<void> => {
+      for (let j = 0; j < rowsIn.length; j += size) {
+        const sub = rowsIn.slice(j, j + size);
+        const { error: e2 } = await admin.from("data_layer_features").insert(sub);
+        if (!e2) { inserted += sub.length; continue; }
+        lastError = e2.message;
+        if (size > 1) await tryChunks(sub, size >= 50 ? 10 : 1);
+        else failed += 1;
+      }
+    };
+    await tryChunks(part, 50);
   }
   return { inserted, failed, lastError };
 }
