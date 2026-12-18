@@ -355,9 +355,60 @@ export function normalizeGeometry(g: unknown): AnyGeom | null {
     }
     return c.map(fix);
   };
-  const coordinates = fix(geom.coordinates);
+  let coordinates = fix(geom.coordinates);
   if (bad) return null;
+  // Polígonos gigantes (parques nacionais, terras indígenas) chegam com dezenas de milhares de
+  // vértices e pesam demais no banco. Acima de MAX_VERTICES, simplifica com tolerância de
+  // ~1 m, que não muda o desenho nem a área de forma perceptível.
+  if (countVertices(coordinates) > MAX_VERTICES) coordinates = simplifyCoords(coordinates, SIMPLIFY_TOL_DEG);
   return { type: geom.type, coordinates };
+}
+
+const MAX_VERTICES = 5000;
+const SIMPLIFY_TOL_DEG = 0.00001; // ~1,1 m
+
+function countVertices(c: unknown): number {
+  if (!Array.isArray(c)) return 0;
+  if (typeof c[0] === "number") return 1;
+  let n = 0;
+  for (const x of c) n += countVertices(x);
+  return n;
+}
+
+/** Douglas-Peucker em cada anel/linha; mantém anéis fechados com pelo menos 4 pontos. */
+function simplifyCoords(c: unknown, tol: number): unknown {
+  if (!Array.isArray(c) || c.length === 0) return c;
+  if (Array.isArray(c[0]) && typeof (c[0] as unknown[])[0] === "number") {
+    const line = c as number[][];
+    if (line.length <= 4) return line;
+    const out = douglasPeucker(line, tol);
+    const closed = line[0][0] === line[line.length - 1][0] && line[0][1] === line[line.length - 1][1];
+    return closed && out.length < 4 ? line : out;
+  }
+  return c.map((x) => simplifyCoords(x, tol));
+}
+
+function douglasPeucker(pts: number[][], tol: number): number[][] {
+  const keep = new Uint8Array(pts.length);
+  keep[0] = 1; keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  const tol2 = tol * tol;
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    let maxD = 0, idx = -1;
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = pts[i];
+      let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const ex = ax + t * dx - px, ey = ay + t * dy - py;
+      const d = ex * ex + ey * ey;
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (idx >= 0 && maxD > tol2) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
 }
 
 function ringAreaM2(ring: number[][]): number {

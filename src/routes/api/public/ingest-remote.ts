@@ -21,7 +21,8 @@ const UUID_RE = /^[0-9a-f-]{36}$/i;
 const FETCH_TIMEOUT_MS = 25_000;
 const CLEAR_BUDGET_MS = 20_000;
 const CLEAR_BATCH = 5000;
-const INSERT_BATCH = 200;
+// lotes pequenos: o banco atual (instância Tiny) engasga com lotes grandes de polígonos
+const INSERT_BATCH = 50;
 const MAX_BODY_BYTES = 80 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const STALE_JOB_MS = 2 * 60 * 60_000;
@@ -283,11 +284,11 @@ async function insertRows(admin: Db, rows: any[]): Promise<{ inserted: number; f
         const { error: e2 } = await admin.from("data_layer_features").insert(sub);
         if (!e2) { inserted += sub.length; continue; }
         lastError = e2.message;
-        if (size > 1) await tryChunks(sub, size >= 50 ? 10 : 1);
+        if (size > 1) await tryChunks(sub, 1);
         else failed += 1;
       }
     };
-    await tryChunks(part, 50);
+    await tryChunks(part, 10);
   }
   return { inserted, failed, lastError };
 }

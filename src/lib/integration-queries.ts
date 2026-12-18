@@ -373,6 +373,8 @@ async function callIngest<T>(body: Record<string, unknown>): Promise<T> {
 // esperas de 2 s, 4 s, 8 s ... até 60 s, somando ~5 min antes de desistir
 const PAGE_RETRIES = 8;
 const backoff = (attempt: number) => Math.min(60_000, 2000 * 2 ** attempt);
+// pausa entre páginas que gravaram algo, para o banco (instância Tiny) respirar
+const PAGE_PAUSE_MS = 800;
 const isRetryable = (e: unknown) =>
   e instanceof IngestHttpError ? (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500) : true;
 
@@ -463,6 +465,7 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
                 }
               });
               if (r.cancelled) throw cancelled();
+              if (r.inserted > 0) await sleep(PAGE_PAUSE_MS);
               processed = Math.max(processed, r.processed);
               failed += r.failed;
               offset += r.returned;
@@ -488,6 +491,7 @@ export function useRemoteIngest(onProgress?: (p: RemoteIngestProgress) => void) 
               }
             }
             if (!page || page.cancelled) throw cancelled();
+            if (page.inserted > 0) await sleep(PAGE_PAUSE_MS);
             processed = page.offset;
             failed += page.failed;
             total = page.total ?? total;
