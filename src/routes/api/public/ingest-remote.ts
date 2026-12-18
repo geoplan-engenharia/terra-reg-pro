@@ -58,7 +58,7 @@ async function allowedHosts(admin: Db): Promise<Set<string>> {
   if (error) throw new IngestError("Não foi possível ler a lista de provedores", 500);
   const configs = ((data ?? []) as { config: Record<string, unknown> | null }[])
     .map((r) => r.config)
-    .filter((c) => c && (c.protocol === "wfs" || c.protocol === "arcgis"));
+    .filter((c) => c && (c.protocol === "wfs" || c.protocol === "arcgis" || c.protocol === "sicor"));
   const extra = (process.env.INGEST_EXTRA_HOSTS ?? "").split(",");
   const hosts = buildAllowedHosts(configs, extra);
   hostsCache = { at: Date.now(), hosts };
