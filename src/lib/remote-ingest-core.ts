@@ -33,7 +33,7 @@ export const KIND_LABELS: Record<string, string> = {
 
 export function isRemoteProvider(p: { config?: Record<string, unknown> | null }): boolean {
   const proto = p.config?.protocol;
-  return proto === "wfs" || proto === "arcgis";
+  return proto === "wfs" || proto === "arcgis" || proto === "sicor";
 }
 
 export type RemoteProtocol = "wfs" | "arcgis" | "sicor";
