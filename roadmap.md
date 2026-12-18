@@ -14,7 +14,8 @@
 - [ ] Matrículas do GeoMart: conversa a retomar com o usuário (termos de uso proíbem extração; avaliar
   parceria/licença).
 - [ ] Imagem de satélite do Google (Map Tiles API oficial, chave paga) como opção de mapa base.
-- [ ] Novas bases: crédito rural (achar fonte pública com glebas), SNCI (certificações antigas do INCRA),
+- [ ] Crédito rural: município da gleba (cruzar com o CAR) e anos anteriores a 2025, se o banco aguentar.
+- [ ] Novas bases: SNCI (certificações antigas do INCRA),
   outros estados (CAR + SIGEF; usuário decidiu em 18/12 ficar só em PR e AC por enquanto), DETER Cerrado.
 - [ ] Finalização de importações grandes estoura o tempo do banco (`finalize_layer_import`): manter
   `feature_count`/`extent` incrementais para não depender de contagem total.
@@ -22,6 +23,12 @@
 - [ ] Banco no plano Mini desde 17/12. Reavaliar (Mini x Small) quando houver clientes ou mais estados.
 
 ## Feito
+
+- [x] 18/12: foco só no PR. Outorgas federais da ANA (922 no PR). Mapa desenha pontos (outorgas) ao aproximar e
+  ficha própria de outorga. Lista de municípios por cima do quadro de camadas.
+- [x] 18/12: crédito rural pelo SICOR (Banco Central): provedor "bcb-sicor-credito-rural" (anos 2025–2026), o navegador
+  lê os arquivos do BCB pela rota /api/public/sicor-file e grava as glebas (desenhos repetidos viram uma feição com
+  todas as operações). Ficha própria da gleba. PR 2025: ~160 mil operações, ~100 mil com gleba.
 
 - [x] Embargos IBAMA AC: os 35 que faltam (de 4.230) não têm polígono na própria base do IBAMA (conferido em 18/12).
 - [x] Provedor novo "INPE — PRODES Amazônia Legal" (prodes-legal-amz:yearly_deforestation); importação do AC em 18/12.
