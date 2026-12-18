@@ -746,14 +746,14 @@ async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) 
 // lá mesmo e manda as glebas para cá. Essa página não tem a sessão do GeoTerra, por isso o
 // envio usa um código de uso único gravado na própria execução (integration_jobs.storage_path
 // = "upload-token:<código>"), aceito só enquanto ela está em andamento e só para client_rows.
-const UPLOAD_ORIGINS = new Set(["https://www.bcb.gov.br", "https://bcb.gov.br"]);
 const UPLOAD_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
-function uploadCors(request: Request): Record<string, string> {
-  const o = request.headers.get("origin");
-  return o && UPLOAD_ORIGINS.has(o)
-    ? { "Access-Control-Allow-Origin": o, Vary: "Origin", "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "600" }
-    : {};
+// O envio por código não usa cookie nem sessão (só o código de uso único), então liberar a
+// leitura da resposta para qualquer origem não abre nada além do que o código já permite.
+// (A hospedagem não repassa o Origin de forma confiável nem entrega OPTIONS à rota; o envio
+// é feito como requisição simples, com Content-Type text/plain.)
+function uploadCors(_request: Request): Record<string, string> {
+  return { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "600" };
 }
 function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -764,7 +764,6 @@ function sameText(a: string, b: string): boolean {
 async function handleTokenUpload(request: Request): Promise<Response> {
   const cors = uploadCors(request);
   const reply = (b: unknown, status = 200) => Response.json(b, { status, headers: { "Cache-Control": "no-store", ...cors } });
-  if (!cors["Access-Control-Allow-Origin"]) return reply({ error: "Não autenticado" }, 401);
   let body: Record<string, unknown>;
   try {
     const parsed = await request.json();
