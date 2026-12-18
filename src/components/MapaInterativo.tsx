@@ -13,6 +13,7 @@ import type { RuralProperty } from "@/lib/types";
 import { ImovelPanel } from "./ImovelPanel";
 import { PropertyForm } from "./PropertyForm";
 import { FichaImovel, type FichaPreview } from "./FichaImovel";
+import { FichaOutorga } from "./FichaOutorga";
 import { BuscaImovel } from "./BuscaImovel";
 import { MapStatusBar } from "./MapStatusBar";
 import { LayerControl } from "./LayerControl";
@@ -677,7 +678,15 @@ export function MapaInterativo() {
         />
       )}
 
-      {ficha && (
+      {ficha?.featureId && ficha.preview.kind === "outorga" && (
+        <FichaOutorga
+          key={ficha.featureId}
+          featureId={ficha.featureId}
+          preview={ficha.preview}
+          onClose={() => { clickSeq.current++; setFicha(null); setHighlightIds([]); }}
+        />
+      )}
+      {ficha && !(ficha.featureId && ficha.preview.kind === "outorga") && (
         <FichaImovel
           key={ficha.featureId ?? ficha.propertyId}
           featureId={ficha.featureId}
