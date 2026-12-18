@@ -34,6 +34,7 @@ import { Route as AdminOrganizacoesRouteImport } from './routes/admin.organizaco
 import { Route as AdminPlanosRouteImport } from './routes/admin.planos'
 import { Route as AdminUsuariosRouteImport } from './routes/admin.usuarios'
 import { Route as ApiPublicIngestRemoteRouteImport } from './routes/api/public/ingest-remote'
+import { Route as ApiPublicPingRouteImport } from './routes/api/public/ping'
 import { Route as ApiPublicPregenerateTilesRouteImport } from './routes/api/public/pregenerate-tiles'
 import { Route as ApiPublicSicorFileRouteImport } from './routes/api/public/sicor-file'
 import { Route as ApiPublicVectorTileRouteImport } from './routes/api/public/vector-tile'
@@ -163,6 +164,11 @@ const ApiPublicIngestRemoteRoute = ApiPublicIngestRemoteRouteImport.update({
   path: '/api/public/ingest-remote',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPingRoute = ApiPublicPingRouteImport.update({
+  id: '/api/public/ping',
+  path: '/api/public/ping',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPregenerateTilesRoute =
   ApiPublicPregenerateTilesRouteImport.update({
     id: '/api/public/pregenerate-tiles',
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin/': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
+  '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
@@ -235,6 +242,7 @@ export interface FileRoutesByTo {
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
+  '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/admin/': typeof AdminIndexRoute
   '/api/public/ingest-remote': typeof ApiPublicIngestRemoteRoute
+  '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/pregenerate-tiles': typeof ApiPublicPregenerateTilesRoute
   '/api/public/sicor-file': typeof ApiPublicSicorFileRoute
   '/api/public/vector-tile': typeof ApiPublicVectorTileRoute
@@ -298,6 +307,7 @@ export interface FileRouteTypes {
     | '/admin/usuarios'
     | '/admin/'
     | '/api/public/ingest-remote'
+    | '/api/public/ping'
     | '/api/public/pregenerate-tiles'
     | '/api/public/sicor-file'
     | '/api/public/vector-tile'
@@ -327,6 +337,7 @@ export interface FileRouteTypes {
     | '/admin/usuarios'
     | '/admin'
     | '/api/public/ingest-remote'
+    | '/api/public/ping'
     | '/api/public/pregenerate-tiles'
     | '/api/public/sicor-file'
     | '/api/public/vector-tile'
@@ -357,6 +368,7 @@ export interface FileRouteTypes {
     | '/admin/usuarios'
     | '/admin/'
     | '/api/public/ingest-remote'
+    | '/api/public/ping'
     | '/api/public/pregenerate-tiles'
     | '/api/public/sicor-file'
     | '/api/public/vector-tile'
@@ -380,6 +392,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   AcceptInviteTokenRoute: typeof AcceptInviteTokenRoute
   ApiPublicIngestRemoteRoute: typeof ApiPublicIngestRemoteRoute
+  ApiPublicPingRoute: typeof ApiPublicPingRoute
   ApiPublicPregenerateTilesRoute: typeof ApiPublicPregenerateTilesRoute
   ApiPublicSicorFileRoute: typeof ApiPublicSicorFileRoute
   ApiPublicVectorTileRoute: typeof ApiPublicVectorTileRoute
@@ -562,6 +575,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicIngestRemoteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/ping': {
+      id: '/api/public/ping'
+      path: '/api/public/ping'
+      fullPath: '/api/public/ping'
+      preLoaderRoute: typeof ApiPublicPingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/pregenerate-tiles': {
       id: '/api/public/pregenerate-tiles'
       path: '/api/public/pregenerate-tiles'
@@ -628,6 +648,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   AcceptInviteTokenRoute: AcceptInviteTokenRoute,
   ApiPublicIngestRemoteRoute: ApiPublicIngestRemoteRoute,
+  ApiPublicPingRoute: ApiPublicPingRoute,
   ApiPublicPregenerateTilesRoute: ApiPublicPregenerateTilesRoute,
   ApiPublicSicorFileRoute: ApiPublicSicorFileRoute,
   ApiPublicVectorTileRoute: ApiPublicVectorTileRoute,
