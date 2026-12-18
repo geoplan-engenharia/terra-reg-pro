@@ -250,7 +250,8 @@ export function MapaInterativo() {
       const ptIds = stateRef.current.activeLayersList.flatMap((l) => [`dl-pts-${l.id}`, `dl-ptf-${l.id}`]).filter((id) => map.getLayer(id));
       const hits = map.queryRenderedFeatures(e.point, { layers: [...fillIds, ...ptIds] });
       if (!hits.length) return;
-      const hit = hits[0];
+      // Ponto (outorga) clicado em cima de um polígono (CAR, SIGEF): o ponto ganha.
+      const hit = hits.find((h) => /^dl-ptf-/.test(String(h.layer.id))) ?? hits[0];
       const layerId = String(hit.layer.id).replace(/^dl-(fill|pts|ptf)-/, "");
       const layer = stateRef.current.activeLayersList.find((l) => l.id === layerId);
       const featId = hit.properties?.id as string | undefined;
