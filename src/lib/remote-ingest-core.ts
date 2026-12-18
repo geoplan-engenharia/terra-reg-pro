@@ -301,8 +301,11 @@ export function checkProviderUrl(raw: string): URL {
 
 /**
  * Lista de hosts permitidos derivada dos provedores cadastrados. Por padrão só
- * domínios .gov.br entram; outros podem ser liberados por INGEST_EXTRA_HOSTS.
+ * domínios .gov.br, .inpe.br e .embrapa.br entram; outros podem ser liberados por INGEST_EXTRA_HOSTS.
  */
+// domínios de órgãos públicos aceitos como fonte (o INPE usa .inpe.br, a Embrapa .embrapa.br)
+const OFFICIAL_SUFFIXES = [".gov.br", ".inpe.br", ".embrapa.br"];
+
 export function buildAllowedHosts(configs: unknown[], extra: string[] = []): Set<string> {
   const out = new Set<string>();
   const extraSet = new Set(extra.map((h) => h.trim().toLowerCase()).filter(Boolean));
@@ -311,7 +314,7 @@ export function buildAllowedHosts(configs: unknown[], extra: string[] = []): Set
     if (typeof url !== "string") continue;
     try {
       const h = checkProviderUrl(url).hostname.toLowerCase();
-      if (h.endsWith(".gov.br") || extraSet.has(h)) out.add(h);
+      if (OFFICIAL_SUFFIXES.some((sfx) => h.endsWith(sfx)) || extraSet.has(h)) out.add(h);
     } catch { /* ignora URLs inválidas */ }
   }
   return out;
