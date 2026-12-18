@@ -246,11 +246,11 @@ export function MapaInterativo() {
         return;
       }
       const fillIds = stateRef.current.activeLayersList.map((l) => `dl-fill-${l.id}`).filter((id) => map.getLayer(id));
-      const ptIds = stateRef.current.activeLayersList.map((l) => `dl-pts-${l.id}`).filter((id) => map.getLayer(id));
+      const ptIds = stateRef.current.activeLayersList.flatMap((l) => [`dl-pts-${l.id}`, `dl-ptf-${l.id}`]).filter((id) => map.getLayer(id));
       const hits = map.queryRenderedFeatures(e.point, { layers: [...fillIds, ...ptIds] });
       if (!hits.length) return;
       const hit = hits[0];
-      const layerId = String(hit.layer.id).replace(/^dl-(fill|pts)-/, "");
+      const layerId = String(hit.layer.id).replace(/^dl-(fill|pts|ptf)-/, "");
       const layer = stateRef.current.activeLayersList.find((l) => l.id === layerId);
       const featId = hit.properties?.id as string | undefined;
       if (!featId || !layer) {
@@ -304,7 +304,7 @@ export function MapaInterativo() {
     const wanted = new Set(activeLayersList.map((l) => l.id));
     // remove stale
     for (const l of map.getStyle().layers ?? []) {
-      const m = /^dl-(?:fill|line|sel|hl|pts)-(.+)$/.exec(l.id);
+      const m = /^dl-(?:fill|line|sel|hl|pts|ptf)-(.+)$/.exec(l.id);
       if (m && !wanted.has(m[1])) map.removeLayer(l.id);
     }
     for (const id of Object.keys(map.getStyle().sources ?? {})) {
@@ -320,14 +320,32 @@ export function MapaInterativo() {
         // (550 mil imóveis) cada tile desses passa de 0,7 MB e leva 7 a 20 s para gerar.
         // Acima do 12 o MapLibre amplia o tile do 12, que já traz a geometria completa.
         const ptsSrc = `dl-pts-src-${l.id}`;
+        // Camadas de pontos (outorgas, poços): bolinhas maiores e com contorno, senão somem no satélite.
+        const isPoint = l.geometry_type === "point";
         if (!map.getSource(ptsSrc)) map.addSource(ptsSrc, { type: "vector", tiles: [tileUrl(l)], minzoom: 2, maxzoom: 7 });
         map.addSource(src, { type: "vector", tiles: [tileUrl(l)], minzoom: POLY_MIN_ZOOM, maxzoom: 12 });
         map.addLayer({
           id: `dl-pts-${l.id}`, type: "circle", source: ptsSrc, "source-layer": "points", maxzoom: POLY_MIN_ZOOM,
           paint: {
             "circle-color": l.color,
-            "circle-opacity": 0.75,
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 2.5, 11, 4],
+            "circle-opacity": isPoint ? 0.9 : 0.75,
+            "circle-radius": isPoint
+              ? ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 3.5, 11, 5]
+              : ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 2.5, 11, 4],
+            ...(isPoint ? { "circle-stroke-color": "#ffffff", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 11, 1] } : {}),
+          },
+        }, before);
+        // Do nível 11 em diante a fonte "features" traz a geometria real: pontos precisam de
+        // uma camada de círculo própria (fill/line não desenham ponto).
+        map.addLayer({
+          id: `dl-ptf-${l.id}`, type: "circle", source: src, "source-layer": "features", minzoom: POLY_MIN_ZOOM,
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-color": l.color,
+            "circle-opacity": 0.9,
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 5, 16, 8],
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 1.2,
           },
         }, before);
         map.addLayer({
@@ -352,7 +370,7 @@ export function MapaInterativo() {
       // Listeners de camada ficam no mapa mesmo após troca de estilo: registra uma vez só.
       const h = hoverHandlers.current;
       if (h) {
-        for (const lid of [`dl-fill-${l.id}`, `dl-pts-${l.id}`]) {
+        for (const lid of [`dl-fill-${l.id}`, `dl-pts-${l.id}`, `dl-ptf-${l.id}`]) {
           if (hoverBound.current.has(lid)) continue;
           map.on("mouseenter", lid, h.setPointer);
           map.on("mouseleave", lid, h.clearPointer);
