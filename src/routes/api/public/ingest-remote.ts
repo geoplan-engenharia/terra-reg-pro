@@ -741,6 +741,70 @@ async function actionFinish(admin: Db, user: Db, body: Record<string, unknown>) 
   return data ?? {};
 }
 
+// Crédito rural: o mesmo talhão aparece de novo em outro ano (outra operação sobre a mesma
+// gleba). Em vez de gravar outro polígono igual, junta as operações na gleba já gravada.
+//   {action:"client_append", job_id, items:[{id, operacoes:[...]}]}
+interface SicorOp {
+  ano?: number; ref_bacen?: string; emissao?: string; vencimento?: string; valor?: number;
+  finalidade?: string | null; produto?: string | null; [k: string]: unknown;
+}
+const brDate = (s?: string) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s ?? "");
+  return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
+};
+function sicorSummary(ops: SicorOp[]): Record<string, unknown> {
+  const list = [...ops].sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)
+    || ((brDate(b.emissao)?.getTime() ?? 0) - (brDate(a.emissao)?.getTime() ?? 0)));
+  const total = list.reduce((s, o) => s + (Number(o.valor) || 0), 0);
+  const last = list[0];
+  const venc = list.map((o) => brDate(o.vencimento)).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+  const prods = [...new Set(list.map((o) => o.produto).filter(Boolean))].slice(0, 6);
+  return {
+    nome: "Gleba financiada" + (last?.produto ? ` — ${last.produto}` : ""),
+    situacao: ["Vigente", last?.finalidade].filter(Boolean).join(" · "),
+    "Operações vigentes": list.length,
+    "Valor financiado": total.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }),
+    "Última operação": last ? `${last.finalidade ?? ""} ${last.produto ?? ""} (${last.ano})`.trim() : null,
+    "Vence até": venc ? venc.toLocaleDateString("pt-BR") : null,
+    Produtos: prods.join(", "),
+    ultimo_ano: last?.ano ?? null,
+    valor_total: Math.round(total * 100) / 100,
+    vigente_ate: venc ? venc.toISOString().slice(0, 10) : null,
+    operacoes: list.slice(0, 40),
+  };
+}
+async function actionClientAppend(admin: Db, body: Record<string, unknown>) {
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) throw new IngestError("job_id inválido");
+  const job = await loadJob(admin, body.job_id);
+  if (job.status !== "processando") throw new IngestError("A execução não está em andamento", 409);
+  const items = (Array.isArray(body.items) ? body.items : []) as { id?: unknown; operacoes?: unknown }[];
+  if (items.length > 300) throw new IngestError("No máximo 300 itens por lote");
+  const byId = new Map<string, SicorOp[]>();
+  for (const it of items) {
+    if (typeof it?.id !== "string" || !Array.isArray(it.operacoes)) continue;
+    const prev = byId.get(it.id.slice(0, 80)) ?? [];
+    byId.set(it.id.slice(0, 80), prev.concat(it.operacoes as SicorOp[]));
+  }
+  if (!byId.size) return { updated: 0, missing: 0 };
+  const { data, error } = await admin.from("data_layer_features").select("id, external_id, properties_json")
+    .eq("layer_id", job.layer_id!).in("external_id", [...byId.keys()]);
+  if (error) throw new IngestError("Não foi possível ler as glebas já gravadas", 500);
+  let updated = 0;
+  for (const row of (data ?? []) as { id: string; external_id: string; properties_json: Record<string, unknown> | null }[]) {
+    const extra = byId.get(row.external_id) ?? [];
+    const cur = (Array.isArray(row.properties_json?.operacoes) ? row.properties_json!.operacoes : []) as SicorOp[];
+    const seen = new Set(cur.map((o) => `${o.ref_bacen}|${o.emissao}|${o.valor}|${o.produto}`));
+    const merged = cur.concat(extra.filter((o) => {
+      const k = `${o.ref_bacen}|${o.emissao}|${o.valor}|${o.produto}`;
+      if (seen.has(k)) return false; seen.add(k); return true;
+    }));
+    if (merged.length === cur.length) continue;
+    const { error: e2 } = await admin.from("data_layer_features").update({ properties_json: sicorSummary(merged) }).eq("id", row.id);
+    if (!e2) updated++;
+  }
+  return { updated, missing: byId.size - (data?.length ?? 0) };
+}
+
 // Envio de glebas do SICOR a partir da página de dados abertos do Banco Central: o site do
 // BCB recusa downloads feitos por servidor, então o navegador do super admin baixa os arquivos
 // lá mesmo e manda as glebas para cá. Essa página não tem a sessão do GeoTerra, por isso o
@@ -771,7 +835,7 @@ async function handleTokenUpload(request: Request): Promise<Response> {
     body = parsed as Record<string, unknown>;
   } catch { return reply({ error: "JSON inválido" }, 400); }
   const tok = typeof body.upload_token === "string" ? body.upload_token : "";
-  if (body.action !== "client_rows" || !UPLOAD_TOKEN_RE.test(tok)) return reply({ error: "Não autenticado" }, 401);
+  if ((body.action !== "client_rows" && body.action !== "client_append") || !UPLOAD_TOKEN_RE.test(tok)) return reply({ error: "Não autenticado" }, 401);
   if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) return reply({ error: "job_id inválido" }, 400);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as Db;
@@ -780,7 +844,7 @@ async function handleTokenUpload(request: Request): Promise<Response> {
     return reply({ error: "Código de envio inválido ou execução encerrada" }, 401);
   }
   try {
-    return reply(await actionClientRows(admin, body));
+    return reply(body.action === "client_append" ? await actionClientAppend(admin, body) : await actionClientRows(admin, body));
   } catch (e) {
     if (e instanceof IngestError) return reply({ error: e.message }, e.status);
     console.error("ingest-remote upload", e);
