@@ -503,7 +503,8 @@ export function MapaInterativo() {
       />
 
       <div className="absolute top-4 left-4 w-[21rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-3.5rem)] flex flex-col gap-3 z-[999] overflow-y-auto pb-1">
-        <div className="rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-3 space-y-2.5">
+        {/* relative z-20: as listas de sugestões (município, endereço) precisam ficar por cima dos cards de baixo */}
+        <div className="relative z-20 shrink-0 rounded-lg border border-border bg-card/95 backdrop-blur shadow-panel p-3 space-y-2.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Consultar imóvel</div>
           <BuscaImovel
             onSelect={onSearchHit}
