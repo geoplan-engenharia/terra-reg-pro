@@ -14,6 +14,7 @@ const SKIP_Z = new Set([8, 9, 10]);
 // orçamento curto e 2 por vez: tiles densos (PR) levam alguns segundos cada, a requisição não
 // pode passar do limite do servidor e o banco (instância Tiny) não pode ficar sobrecarregado.
 const TIME_BUDGET_MS = 12_000, CONCURRENCY = 2;
+const MAX_PREGEN_TILES = 20_000;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 type Ext = { xmin: number; ymin: number; xmax: number; ymax: number };
@@ -93,6 +94,12 @@ export const Route = createFileRoute("/api/public/pregenerate-tiles")({
           }
           const ranges = tileRanges(ext);
           const total = ranges.reduce((s, r) => s + r.count, 0);
+          // camadas nacionais e espalhadas (UC, terras indígenas...) cobririam o Brasil todo:
+          // centenas de milhares de tiles quase vazios. Ficam sob demanda (são leves).
+          if (total > MAX_PREGEN_TILES) {
+            await admin.from("integration_jobs").update({ tiles_status: "sob_demanda", tiles_done: 0, tiles_total: 0 }).eq("id", job.id);
+            return json({ done: 0, total: 0, saved: 0, finished: true, skipped: true });
+          }
           let done = body.restart ? 0 : Math.min(job.tiles_done ?? 0, total);
           let saved = body.restart ? 0 : (job.tiles_saved ?? 0);
           await admin.from("integration_jobs")

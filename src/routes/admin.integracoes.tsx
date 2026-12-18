@@ -267,6 +267,9 @@ function IntegracoesPage() {
                               />
                             </div>
                           )}
+                          {j.status === "sucesso" && j.tiles_status === "sob_demanda" && (
+                            <div className="mt-1 text-[10px] text-muted-foreground">Tiles gerados sob demanda (camada nacional)</div>
+                          )}
                           {j.status === "sucesso" && j.tiles_total != null && j.tiles_total > 0 && (
                             <div className="mt-1">
                               <div className="text-[10px] text-muted-foreground">
