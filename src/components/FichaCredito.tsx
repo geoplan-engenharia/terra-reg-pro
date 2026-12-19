@@ -61,7 +61,7 @@ export function FichaCredito({ featureId, preview, onClose }: { featureId: strin
         </div>
         <div className="grid grid-cols-3 gap-1.5 mt-3 text-center">
           <div className="rounded-md border border-border p-2"><div className="text-sm font-semibold">{nOps}</div><div className="text-[10px] text-muted-foreground">operações</div></div>
-          <div className="rounded-md border border-border p-2"><div className="text-sm font-semibold truncate" title={brl(total)}>{brl(total).replace(/,\d{2}$/, "")}</div><div className="text-[10px] text-muted-foreground">financiado</div></div>
+          <div className="rounded-md border border-border p-2"><div className="text-sm font-semibold truncate" title={brl(total)}>{brl(total).replace(/,\d{2}$/, "")}</div><div className="text-[10px] text-muted-foreground">nas operações</div></div>
           <div className="rounded-md border border-border p-2"><div className="text-sm font-semibold">{emVigor}</div><div className="text-[10px] text-muted-foreground">em vigor</div></div>
         </div>
       </header>
@@ -92,7 +92,8 @@ export function FichaCredito({ featureId, preview, onClose }: { featureId: strin
           );
         })}
         {nOps > ops.length && <p className="text-[10px] text-muted-foreground">Mostrando as {ops.length} operações mais recentes de {nOps}.</p>}
-        <p className="pt-2 text-[10px] text-muted-foreground">Fonte: Banco Central do Brasil — SICOR (dados abertos). A base não identifica o produtor.</p>
+        <p className="pt-2 text-[10px] text-muted-foreground">Só operações vigentes (vencimento a partir da data da importação). O valor é o da operação inteira, que pode cobrir mais de uma gleba.</p>
+        <p className="text-[10px] text-muted-foreground">Fonte: Banco Central do Brasil — SICOR (dados abertos). A base não identifica o produtor.</p>
       </div>
 
       <footer className="border-t border-border p-3 bg-card grid grid-cols-2 gap-1.5">

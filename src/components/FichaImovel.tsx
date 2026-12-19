@@ -169,7 +169,7 @@ export function FichaImovel({
           <ConfrontantesTab intel={intel} onHighlight={onHighlight ? highlightNeighbors : undefined} onFocus={onFocusFeature} />
         )}
         {intel && tab === "restricoes" && <RestricoesTab intel={intel} />}
-        {tab === "mais" && <MaisTab intel={intel ?? null} details={det ?? null} kind={kind} code={code} />}
+        {tab === "mais" && <MaisTab intel={intel ?? null} details={det ?? null} kind={kind} code={code} onFocus={onFocusFeature} />}
       </div>
 
       <footer className="border-t border-border p-3 space-y-2 bg-card">
@@ -357,20 +357,31 @@ function RestricoesTab({ intel }: { intel: PropertyIntel }) {
   );
 }
 
-function MaisTab({ intel, details, kind, code }: {
+// chaves internas das glebas do SICOR que não devem aparecer no resumo
+const CREDITO_HIDE = new Set(["nome", "situacao", "ultimo_ano", "valor_total", "vigente_ate", "operacoes"]);
+
+function MaisTab({ intel, details, kind, code, onFocus }: {
   intel: PropertyIntel | null; details: ReturnType<typeof useFeatureDetails>["data"] | null; kind: string | null; code: string | null;
+  onFocus?: (featureId: string, preview: FichaPreview) => void;
 }) {
   const props = Object.entries(details?.properties_json ?? {}).filter(([, v]) => v != null && v !== "" && typeof v !== "object");
   return (
     <div className="p-4 space-y-4">
       <Section title="Crédito rural sobre o imóvel" empty="Nenhuma gleba de crédito rural nas camadas carregadas.">
         {intel?.credito_rural.map((c) => (
-          <div key={c.feature_id} className="rounded-md border border-border p-2.5 text-[11px]">
-            <div className="flex justify-between gap-2"><span className="font-medium">{c.layer}</span><span className="tabular-nums">{fmtHa(c.inter_ha)} · {c.pct_imovel}%</span></div>
-            <div className="text-muted-foreground mt-0.5">
-              {Object.entries(c.properties ?? {}).filter(([, v]) => typeof v !== "object").slice(0, 5).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+          <button type="button" key={c.feature_id} disabled={!onFocus}
+            onClick={() => onFocus?.(c.feature_id, { title: c.denominacao ?? "Gleba financiada", code: c.external_id, kind: "credito_rural", area_ha: c.area_ha })}
+            className="w-full text-left rounded-md border border-border p-2.5 text-[11px] hover:bg-accent/10 disabled:hover:bg-transparent">
+            <div className="flex justify-between gap-2">
+              <span className="font-medium">{c.denominacao ?? c.layer}</span>
+              <span className="tabular-nums shrink-0">{fmtHa(c.inter_ha)} · {c.pct_imovel}%</span>
             </div>
-          </div>
+            <div className="text-muted-foreground mt-0.5">
+              {Object.entries(c.properties ?? {}).filter(([k, v]) => !CREDITO_HIDE.has(k) && v != null && v !== "" && typeof v !== "object")
+                .slice(0, 5).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+            </div>
+            {onFocus && <div className="text-primary mt-1">ver operações</div>}
+          </button>
         ))}
       </Section>
       <Section title="Outorgas de água (até 2 km)" empty="Nenhuma outorga nas camadas carregadas.">
