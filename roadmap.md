@@ -14,7 +14,8 @@
 - [ ] Matrículas do GeoMart: conversa a retomar com o usuário (termos de uso proíbem extração; avaliar
   parceria/licença).
 - [ ] Imagem de satélite do Google (Map Tiles API oficial, chave paga) como opção de mapa base.
-- [ ] Crédito rural: município da gleba (cruzar com o CAR) e anos anteriores a 2025, se o banco aguentar.
+- [ ] Crédito rural: atualizar periodicamente (o BCB publica mensalmente; operações vencem). Reimportar = limpar a camada
+  e rodar o script na página do BCB de novo (o servidor do GeoTerra é barrado pelo BCB com HTTP 403).
 - [ ] Novas bases: SNCI (certificações antigas do INCRA),
   outros estados (CAR + SIGEF; usuário decidiu em 18/12 ficar só em PR e AC por enquanto), DETER Cerrado.
 - [ ] Finalização de importações grandes estoura o tempo do banco (`finalize_layer_import`): manter
@@ -23,6 +24,11 @@
 - [ ] Banco no plano Mini desde 17/12. Reavaliar (Mini x Small) quando houver clientes ou mais estados.
 
 ## Feito
+
+- [x] 19/12: crédito rural do PR importado — só operações VIGENTES (vencimento ≥ data da importação), anos 2013–2026:
+  443 mil operações, 236.425 glebas (16.655 reúnem operações de anos diferentes), município preenchido pelo CAR
+  (6 mil sem CAR por baixo ficaram sem município). Feito pelo navegador na página de dados abertos do BCB, com código de
+  uso único na execução (integration_jobs.storage_path, já apagado). Banco foi para ~4,7 GB.
 
 - [x] 18/12: foco só no PR. Outorgas federais da ANA (922 no PR). Mapa desenha pontos (outorgas) ao aproximar e
   ficha própria de outorga. Lista de municípios por cima do quadro de camadas.
